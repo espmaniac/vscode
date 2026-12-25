@@ -27,10 +27,9 @@ writeFileSync(join(data, 'folder/hello.txt'), 'hello\n');
 const [key, cert] = [join(data, 'key.pem'), join(data, 'cert.pem')];
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', `/CN=${HOST}`], { stdio: 'ignore' });
 await serveSite(SITE_PORT, { key: readFileSync(key), cert: readFileSync(cert) });
-const { link, stop } = await startServer(site, SERVER_PORT, join(data, 'server'));
+const { link, address, key: token, stop } = await startServer(site, SERVER_PORT, join(data, 'server'));
 process.on('exit', stop);
 process.on('SIGINT', () => process.exit(130));
-const token = new URLSearchParams(new URL(link).hash.slice(1)).get('tkn') ?? '';
 
 const browser = await chromium.launch({
 	headless: true,
@@ -62,20 +61,26 @@ async function open(address: string, allowed = false): Promise<Page> {
 const getIndicator = async (page: Page) => await page.locator('#status\\.host').textContent() ?? '';
 const getProblem = async (page: Page) => await page.locator('.site-connect .error').count() ? await page.locator('.site-connect .error').textContent() ?? '' : '';
 
-async function connectByHand(address: string, enteredToken: string): Promise<{ readonly indicator: string; readonly problem: string }> {
+async function connectByHand(enteredAddress: string | undefined, enteredToken: string): Promise<{ readonly indicator: string; readonly problem: string; readonly fields: string[] }> {
 	const page = await open(site, true);
 	await page.locator('#status\\.host').click();
-	await page.locator('.site-connect input').first().fill(address);
-	await page.locator('.site-connect input').last().fill(enteredToken);
+	if (enteredAddress !== undefined) {
+		await page.locator('.site-connect [name=address]').fill(enteredAddress);
+	}
+	if (enteredToken) {
+		await page.locator('.site-connect [name=token]').fill(enteredToken);
+	}
+	const fields = await page.locator('.site-connect input').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value));
 	await page.locator('.site-connect [type=submit]').click();
 	await page.waitForTimeout(6500);
-	const result = { indicator: await getIndicator(page), problem: await getProblem(page) };
+	const result = { indicator: await getIndicator(page), problem: await getProblem(page), fields };
 	await page.context().close();
 	return result;
 }
 
 try {
 	let page = await open(site);
+	ok('it has its name', await page.title() === 'VSCodesk', await page.title());
 	ok('the site opens without a computer', /Connect to Computer/.test(await getIndicator(page)) && await page.locator('.canvas').count() === 1);
 	await page.context().close();
 
@@ -104,10 +109,20 @@ try {
 	ok('its terminal runs on the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1 && readFileSync(join(data, 'folder/made.txt'), 'utf8').trim() === 'from-42');
 	await page.context().close();
 
-	const byHand = { address: await connectByHand(`127.0.0.1:${SERVER_PORT}`, token), link: await connectByHand(link, '') };
+	ok('the key is easy to read', /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){3}$/.test(token) && address === `127.0.0.1:${SERVER_PORT}`, `${address} ${token.length}`);
+	const byHand = {
+		address: await connectByHand(address, token),
+		typed: await connectByHand(address, token.toLowerCase().replaceAll('-', '').replaceAll('0', 'o').replaceAll('1', 'l')),
+		link: await connectByHand(link, ''),
+		linkAsKey: await connectByHand(undefined, link)
+	};
 	ok('address and key connect it too', /This Computer/.test(byHand.address.indicator), JSON.stringify(byHand.address));
-	ok('and the pasted link', /This Computer/.test(byHand.link.indicator), JSON.stringify(byHand.link));
-	const wrong = await connectByHand(`127.0.0.1:${SERVER_PORT}`, 'wrong');
+	ok('and the key in small letters, without hyphens', /This Computer/.test(byHand.typed.indicator), JSON.stringify(byHand.typed));
+	for (const pasted of [byHand.link, byHand.linkAsKey]) {
+		ok('and the link, pasted into either field', /This Computer/.test(pasted.indicator) && pasted.fields.join(' ') === `${address} ${token}`, JSON.stringify(pasted));
+	}
+	const wrong = await connectByHand(address, 'wrong');
+	ok('the address of this computer is there already', (await connectByHand(undefined, 'wrong')).fields[0] === '127.0.0.1:8000');
 	ok('it tells that a key is wrong', /key/.test(wrong.problem), JSON.stringify(wrong));
 	const other = await connectByHand('http://192.0.2.1:8000', token);
 	ok('it tells that another computer needs https', /https/.test(other.problem), JSON.stringify(other));

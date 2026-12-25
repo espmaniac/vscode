@@ -17,7 +17,8 @@
 
 .site-connect::backdrop { background: #0006; }
 .site-connect h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-.site-connect p { margin: 0 0 14px; }
+.site-connect h3 { margin: 18px 0 2px; font-size: 13px; font-weight: 600; }
+.site-connect p { margin: 0 0 10px; }
 .site-connect label { display: block; margin-bottom: 12px; font-weight: 600; }
 .site-connect code { padding: 1px 4px; border-radius: 3px; background: var(--vscode-textCodeBlock-background, #8882); overflow-wrap: anywhere; user-select: all; }
 
@@ -35,10 +36,14 @@
 	font-weight: 400;
 }
 
+.site-connect input[name=token],
+.site-connect code { font-family: var(--monaco-monospace-font, ui-monospace, monospace); }
 .site-connect input:focus-visible,
 .site-connect button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0078d4); outline-offset: 1px; }
 .site-connect .error { color: var(--vscode-errorForeground, #c22); white-space: pre-line; }
 .site-connect .error:empty { display: none; }
+.site-connect .command { display: flex; align-items: center; gap: 8px; }
+.site-connect .command code { flex: 1; padding: 6px 8px; }
 .site-connect .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 .site-connect button {
