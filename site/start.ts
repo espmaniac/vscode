@@ -8,6 +8,7 @@
 
 import { existsSync } from 'fs';
 import { connect } from 'net';
+import { styleText } from 'util';
 import { SERVER, SITE } from './paths.ts';
 import { serveSite } from './serve.ts';
 import { startServer } from './server.ts';
@@ -43,11 +44,23 @@ for (const { port, variable } of [{ port: serverPort, variable: 'SERVER_PORT' },
 if (!published) {
 	await serveSite(sitePort);
 }
-const { link, stop, exited } = await startServer(published ?? `http://localhost:${sitePort}/editor/`, serverPort).catch(error => fail(error.message));
+const { link, address, key, stop, exited } = await startServer(published ?? `http://localhost:${sitePort}/editor/`, serverPort).catch(error => fail(error.message));
 process.on('exit', stop);
 process.on('SIGINT', () => process.exit());
 process.on('SIGTERM', () => process.exit());
 
-console.log(`Open this link in the browser. Whoever has it can use the files and terminals of this computer.\n\n${link}\n\nCtrl+C stops it.`);
+console.log(`
+Open this link in the browser:
+
+  ${styleText(['cyan', 'underline'], link)}
+
+Or choose Connect to Computer at the bottom of the site, and enter:
+
+  Address  ${styleText('bold', address)}
+  Key      ${styleText('bold', key)}
+
+Whoever has the key can use the files and terminals of this computer. The next start makes a new one.
+Ctrl+C stops it.
+`);
 await exited;
 process.exit(1);

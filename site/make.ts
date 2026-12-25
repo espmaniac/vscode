@@ -7,8 +7,8 @@
 
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { stripTypeScriptTypes } from 'module';
-import { join } from 'path';
-import { SITE, WEB_BUILD } from './paths.ts';
+import { basename, join } from 'path';
+import { LICENSES, PACKED_SERVERS, SITE, WEB_BUILD } from './paths.ts';
 
 if (!existsSync(WEB_BUILD)) {
 	console.error('Run `pnpm run gulp vscode-web` first.');
@@ -17,8 +17,14 @@ if (!existsSync(WEB_BUILD)) {
 
 rmSync(SITE, { recursive: true, force: true });
 cpSync(WEB_BUILD, SITE, { recursive: true });
-for (const file of ['index.html', 'site.css']) {
+for (const file of ['index.html', 'site.css', 'connect.sh']) {
 	cpSync(join(import.meta.dirname, file), join(SITE, file));
+}
+for (const file of LICENSES) {
+	cpSync(file, join(SITE, basename(file)));
+}
+if (existsSync(PACKED_SERVERS)) {
+	cpSync(PACKED_SERVERS, join(SITE, 'servers'), { recursive: true });
 }
 writeFileSync(join(SITE, 'site.js'), stripTypeScriptTypes(readFileSync(join(import.meta.dirname, 'site.ts'), 'utf8')));
 writeFileSync(join(SITE, '.nojekyll'), ''); // GitHub Pages leaves out what starts with an underscore otherwise

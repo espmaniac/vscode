@@ -4,14 +4,18 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { spawn } from 'child_process';
-import { randomUUID } from 'crypto';
+import { randomBytes } from 'crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { createInterface } from 'readline';
 import { DATA, SERVER } from './paths.ts';
 
 interface IRunningServer {
+	/** Opens the site connected to the server. */
 	readonly link: string;
+	/** What the user enters on the site otherwise. */
+	readonly address: string;
+	readonly key: string;
 	stop(): void;
 	readonly exited: Promise<void>;
 }
@@ -20,17 +24,27 @@ interface IRunningServer {
  * Starts the server of the editor on this computer, for the site at an address. Returns the link that connects the site to it,
  * with a new key each time, and a function that stops the server with all that it started.
  */
+/**
+ * A key that is easy to read and to enter, such as `K7QM-4T9X-2HRD-W8NB`: 80 random bits, in digits and letters that do not
+ * look alike. The site takes it without the hyphens and in small letters too.
+ */
+function createKey(): string {
+	const symbols = Array.from(randomBytes(16), byte => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[byte % 32]).join('');
+	return symbols.match(/.{4}/g)!.join('-');
+}
+
 export async function startServer(site: string, port: number, data = join(DATA, 'server')): Promise<IRunningServer> {
 	mkdirSync(data, { recursive: true });
-	const key = join(data, `key-${port}`); // not an argument, which other users of the computer could read
-	writeFileSync(key, randomUUID(), { mode: 0o600 });
-	const server = spawn(SERVER, ['--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', key, '--accept-server-license-terms', '--server-data-dir', data], {
+	const key = createKey();
+	const keyFile = join(data, `key-${port}`); // not an argument, which other users of the computer could read
+	writeFileSync(keyFile, key, { mode: 0o600 });
+	const server = spawn(SERVER, ['--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', keyFile, '--accept-server-license-terms', '--server-data-dir', data], {
 		detached: process.platform !== 'win32',
 		shell: process.platform === 'win32',
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
 	const stop = () => {
-		rmSync(key, { force: true });
+		rmSync(keyFile, { force: true });
 		if (server.pid) {
 			try {
 				process.kill(process.platform === 'win32' ? server.pid : -server.pid);
@@ -49,5 +63,6 @@ export async function startServer(site: string, port: number, data = join(DATA, 
 		server.once('exit', code => reject(new Error(`The server stopped with code ${code}`)));
 	});
 
-	return { link, stop, exited: new Promise(resolve => server.once('exit', () => resolve())) };
+	const address = new URLSearchParams(new URL(link).hash.slice(1)).get('connect')!;
+	return { link, address, key, stop, exited: new Promise(resolve => server.once('exit', () => resolve())) };
 }

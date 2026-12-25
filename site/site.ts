@@ -40,19 +40,28 @@ interface IConnection {
 const { create, Emitter, Menu, URI }: IEditor = await import(new URL('./out/vs/workbench/workbench.web.main.internal.js', location.href).href);
 
 const STORAGE_KEY = 'site.connection';
+const DEFAULT_ADDRESS = '127.0.0.1:8000';
+const WRONG_KEY = 'The server does not take this key. It may have another one since it was started again.';
 
 //#region Connection
 
 const isThisComputer = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+
+/** Reads the link that the server prints: the site, and after the hash the address and the key. */
+function parseLink(link: string): { readonly address: string; readonly token: string | undefined } | undefined {
+	const hash = new URLSearchParams(link.includes('#') ? link.trim().slice(link.trim().indexOf('#') + 1) : '');
+	const address = hash.get('connect');
+	return address ? { address, token: hash.get('tkn') ?? undefined } : undefined;
+}
 
 /**
  * Reads what the user enters: `127.0.0.1:8000`, `computer.example.com`, a URL, or the whole link that the server prints.
  */
 function parseConnection(address: string, token?: string): IConnection | undefined {
 	address = address.trim();
-	const hash = address.includes('#') ? new URLSearchParams(address.slice(address.indexOf('#') + 1)) : undefined;
-	if (hash?.has('connect')) {
-		return parseConnection(hash.get('connect')!, hash.get('tkn') ?? token);
+	const link = parseLink(address);
+	if (link) {
+		return parseConnection(link.address, link.token ?? token);
 	}
 
 	const hasScheme = /^https?:\/\//.test(address);
@@ -72,6 +81,15 @@ function parseConnection(address: string, token?: string): IConnection | undefin
 	};
 }
 
+/**
+ * The key as `site/server.ts` makes it, `K7QM-4T9X-2HRD-W8NB`, from one that was entered in small letters, without the hyphens
+ * or with a letter that looks like a digit. Nothing if it cannot be such a key.
+ */
+function toPrintedKey(key: string): string | undefined {
+	const symbols = key.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+	return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(symbols) ? symbols.match(/.{4}/g)!.join('-') : undefined;
+}
+
 const getAddress = ({ secure, authority }: IConnection) => `${secure ? 'https' : 'http'}://${authority}`;
 
 /** Returns why the page cannot connect, or nothing if it can. */
@@ -86,7 +104,7 @@ async function check(connection: IConnection): Promise<string | undefined> {
 		const response = await fetch(`${getAddress(connection)}/version`, { signal: AbortSignal.timeout(30000) });
 		version = (await response.text()).trim();
 	} catch {
-		return `No answer from ${connection.authority}. Is the server running there, was it started with --connect-from ${location.origin}, and did you allow this page to reach devices on your network?`;
+		return `No answer from ${connection.authority}. Is the server running there, was it started for ${location.origin}, and did you allow this page to reach devices on your network?`;
 	}
 
 	const own = await getOwnVersion();
@@ -96,7 +114,7 @@ async function check(connection: IConnection): Promise<string | undefined> {
 
 	// It refuses a wrong key before it looks for the file
 	const { status } = await fetch(`${getAddress(connection)}/vscode-remote-resource?${new URLSearchParams({ path: '/no-such-file', ...(connection.token ? { tkn: connection.token } : undefined) })}`).catch(() => ({ status: 0 }));
-	return status === 403 ? 'The server does not take this key.' : undefined;
+	return status === 403 ? WRONG_KEY : undefined;
 }
 
 async function getOwnVersion(): Promise<string | undefined> {
@@ -132,18 +150,29 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 	dialog.innerHTML = `
 		<form method="dialog">
 			<h2>Connect to Your Computer</h2>
-			<p>Work with its files, terminals and extensions. Run the server there, then paste the link that it prints:</p>
-			<p><code></code></p>
-			<label>Link or address<input name="address" autocomplete="off" spellcheck="false" placeholder="127.0.0.1:8000" required></label>
-			<label>Key<input name="token" type="password" autocomplete="off" placeholder="Part of the link"></label>
+			<p>Work with its files, terminals and extensions.</p>
+			<h3>1. Install and start the server</h3>
+			<p>Run this in a terminal of your computer. It installs the server only the first time.</p>
+			<p class="command"><code></code><button type="button" class="secondary copy">Copy</button></p>
+			<h3>2. Enter the key that it prints</h3>
+			<p>Or paste its link.</p>
+			<label>Address<input name="address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${DEFAULT_ADDRESS}" required></label>
+			<label>Key<input name="token" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
 			<p class="error" role="alert"></p>
-			<div class="buttons"><button type="button" class="secondary">Cancel</button><button type="submit">Connect</button></div>
+			<div class="buttons"><button type="button" class="secondary cancel">Cancel</button><button type="submit">Connect</button></div>
 		</form>`;
-	dialog.querySelector('code')!.textContent = `code-server-oss --port 8000 --connect-from ${location.origin}${location.pathname}`;
+	const site = new URL('./', `${location.origin}${location.pathname}`).href;
+	const command = isThisComputer(location.hostname) ? `node site/start.ts ${site}` : `curl -fsSL ${site}connect.sh | sh -s ${site}`;
+	dialog.querySelector('code')!.textContent = command;
+	const copy = dialog.querySelector<HTMLButtonElement>('.copy')!;
+	copy.addEventListener('click', async () => {
+		await navigator.clipboard.writeText(command);
+		copy.textContent = 'Copied';
+	});
 	const [address, token] = dialog.querySelectorAll('input');
 	const message = dialog.querySelector('.error')!;
 	const submit = dialog.querySelector<HTMLButtonElement>('[type=submit]')!;
-	address.value = connection?.authority ?? '';
+	address.value = !connection ? DEFAULT_ADDRESS : connection.secure === isThisComputer(connection.hostname) ? getAddress(connection) : connection.authority;
 	token.value = connection?.token ?? '';
 	message.textContent = error;
 
@@ -151,14 +180,29 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 	for (const type of ['keydown', 'keypress', 'keyup', 'paste', 'copy', 'cut']) {
 		dialog.addEventListener(type, e => e.stopPropagation());
 	}
-	dialog.querySelector('.secondary')!.addEventListener('click', () => dialog.close());
+	for (const input of [address, token]) {
+		input.addEventListener('input', e => {
+			const isTyped = e instanceof InputEvent && e.data?.length === 1; // a link is not complete then
+			const link = isTyped ? undefined : parseLink(input.value);
+			if (link?.token) {
+				address.value = link.address;
+				token.value = link.token;
+			}
+		});
+	}
+	dialog.querySelector('.cancel')!.addEventListener('click', () => dialog.close());
 	dialog.addEventListener('close', () => dialog.remove());
 	dialog.addEventListener('submit', async e => {
 		e.preventDefault();
-		const entered = parseConnection(address.value, token.value);
+		let entered = parseConnection(address.value, token.value);
 		submit.disabled = true;
 		message.textContent = '';
-		const problem = entered ? await check(entered) : 'This is not an address.';
+		let problem = entered ? await check(entered) : 'This is not an address.';
+		const printedKey = toPrintedKey(token.value);
+		if (entered && problem === WRONG_KEY && printedKey && printedKey !== entered.token) {
+			entered = { ...entered, token: printedKey };
+			problem = await check(entered);
+		}
 		submit.disabled = false;
 		if (problem) {
 			message.textContent = problem;
@@ -168,6 +212,7 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 	});
 	document.body.append(dialog);
 	dialog.showModal();
+	token.select(); // the address is most often right already
 }
 
 //#endregion
@@ -249,6 +294,7 @@ create(document.body, {
 			query: new URLSearchParams({ path: uri.path, ...(connected.token ? { tkn: connected.token } : undefined) }).toString()
 		})
 	} : undefined),
+	productConfiguration: { nameShort: 'VSCodesk', nameLong: 'VSCodesk' },
 	workspaceProvider: createWorkspaceProvider(connected),
 	windowIndicator: connected
 		? { label: `$(remote) ${isThisComputer(connected.hostname) ? 'This Computer' : connected.hostname}`, tooltip: `Connected to ${connected.authority}` }
