@@ -40,6 +40,7 @@ export const serverOptions: OptionDescriptions<Required<ServerParsedArgs>> = {
 	'connection-token': { type: 'string', cat: 'o', args: 'token', deprecates: ['connectionToken'], description: nls.localize('connection-token', "A secret that must be included with all requests.") },
 	'connection-token-file': { type: 'string', cat: 'o', args: 'path', deprecates: ['connection-secret', 'connectionTokenFile'], description: nls.localize('connection-token-file', "Path to a file that contains the connection token.") },
 	'without-connection-token': { type: 'boolean', cat: 'o', description: nls.localize('without-connection-token', "Run without a connection token. Only use this if the connection is secured by other means.") },
+	'connect-from': { type: 'string[]', cat: 'o', args: 'url', description: nls.localize('connect-from', "The address of a web page with the editor that may connect to this server, such as one that is hosted elsewhere as static files. The page can then access the files and the terminals of this computer: only pass one that you trust. Pages at other addresses are refused. Can be used several times.") },
 	'disable-websocket-compression': { type: 'boolean' },
 	'print-startup-performance': { type: 'boolean' },
 	'print-ip-address': { type: 'boolean' },
@@ -165,6 +166,11 @@ export interface ServerParsedArgs {
 	 * Run the server without a connection token
 	 */
 	'without-connection-token'?: boolean;
+
+	/**
+	 * The addresses of web pages that may connect to the server, besides its own.
+	 */
+	'connect-from'?: string[];
 
 	'disable-websocket-compression'?: boolean;
 

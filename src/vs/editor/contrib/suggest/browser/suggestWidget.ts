@@ -874,9 +874,11 @@ export class SuggestWidget implements IDisposable {
 			const minHeight = info.itemHeight + info.statusBarHeight;
 			const editorBox = dom.getDomNodePagePosition(this.editor.getDomNode());
 			const cursorBox = this.editor.getScrolledVisiblePosition(this.editor.getPosition());
-			const cursorBottom = editorBox.top + cursorBox.top + cursorBox.height;
+			const editorScale = dom.getDomNodeScale(this.editor.getDomNode());
+			const cursorTop = editorBox.top + cursorBox.top * editorScale;
+			const cursorBottom = cursorTop + cursorBox.height * editorScale;
 			const maxHeightBelow = Math.min(bodyBox.height - cursorBottom - info.verticalPadding, fullHeight);
-			const availableSpaceAbove = editorBox.top + cursorBox.top - info.verticalPadding;
+			const availableSpaceAbove = cursorTop - info.verticalPadding;
 			const maxHeightAbove = Math.min(availableSpaceAbove, fullHeight);
 			let maxHeight = Math.min(Math.max(maxHeightAbove, maxHeightBelow) + info.borderHeight, fullHeight);
 

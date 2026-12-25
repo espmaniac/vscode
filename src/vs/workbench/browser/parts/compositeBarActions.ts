@@ -78,6 +78,8 @@ export interface ICompositeBarActionItem {
 	keybindingId?: string;
 	classNames?: string[];
 	iconUrl?: URI;
+	/** Whether it is open in a window on the canvas, rather than in the part of the bar. */
+	inWindow?: boolean;
 }
 
 export class CompositeBarAction extends Action {
@@ -399,6 +401,7 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 		if (this.compositeBarActionItem.classNames) {
 			this.label.classList.add(...this.compositeBarActionItem.classNames);
 		}
+		this.container.classList.toggle('in-window', !!this.compositeBarActionItem.inWindow);
 
 		if (!this.options.icon) {
 			this.label.textContent = this.action.label;
@@ -419,6 +422,9 @@ export class CompositeBarActionViewItem extends BaseActionViewItem {
 	protected computeTitle(): string {
 		this.keybindingLabel = this.computeKeybindingLabel();
 		let title = this.keybindingLabel ? localize('titleKeybinding', "{0} ({1})", this.compositeBarActionItem.name, this.keybindingLabel) : this.compositeBarActionItem.name;
+		if (this.compositeBarActionItem.inWindow) {
+			title = localize('titleInWindow', "{0} - Open on Canvas", title);
+		}
 
 		const activities = (this.action as CompositeBarAction).activities;
 		const { badges, type } = this.getVisibleBadges(activities);

@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { $, addDisposableListener, append, EventType, isAncestorUsingFlowTo } from '../../browser/dom.js';
-import { hideOverlaysIn, IOverlayAnchorHost, OverlayLayoutElement, registerOverlayAnchor } from '../../browser/overlayLayoutElement.js';
+import { hideOverlaysIn, IOverlayAnchorHost, OVERLAY_HOST_CLASS, OverlayLayoutElement, registerOverlayAnchor, updateOverlayHosts } from '../../browser/overlayLayoutElement.js';
 import { mainWindow } from '../../browser/window.js';
 import { DisposableStore, toDisposable } from '../../common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../common/utils.js';
@@ -100,6 +100,35 @@ suite('Overlay anchors', () => {
 
 		assert.doesNotThrow(() => overlay.setAnchorElement(dialogAnchor));
 		assert.strictEqual(overlay.root.parentElement, container);
+	});
+
+	test('an overlay is in the host of its anchor, and back where it was once that is no host anymore', () => {
+		const { container } = createAnchors(0);
+		const window = append(container, $(`div.${OVERLAY_HOST_CLASS}`));
+		const view = append(window, $('div'));
+		const overlay = store.add(new OverlayLayoutElement());
+		append(container, overlay.root);
+		const parents = [];
+
+		overlay.setAnchorElement(view);
+		parents.push(overlay.root.parentElement);
+
+		// The window goes, and what was in it is docked
+		window.classList.remove(OVERLAY_HOST_CLASS);
+		updateOverlayHosts(window);
+		parents.push(overlay.root.parentElement);
+		window.remove();
+		append(container, view);
+		overlay.setAnchorElement(view);
+		parents.push(overlay.root.parentElement);
+
+		// And it gets a window again
+		const next = append(container, $(`div.${OVERLAY_HOST_CLASS}`));
+		next.appendChild(view);
+		overlay.setAnchorElement(view);
+		parents.push(overlay.root.parentElement);
+
+		assert.deepStrictEqual(parents.map(parent => parent === window ? 'window' : parent === next ? 'next' : parent === container ? 'container' : parent), ['window', 'container', 'container', 'next']);
 	});
 
 	test('what is in an overlay counts as inside its anchor, also an anchor without an ID, so that the focus in it counts as in the anchor', () => {

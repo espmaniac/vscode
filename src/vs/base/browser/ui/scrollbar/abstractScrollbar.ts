@@ -193,8 +193,9 @@ export abstract class AbstractScrollbar extends Widget {
 
 	public delegatePointerDown(e: PointerEvent): void {
 		const domTop = this.domNode.domNode.getClientRects()[0].top;
-		const sliderStart = domTop + this._scrollbarState.getArrowSize() + this._scrollbarState.getSliderPosition();
-		const sliderStop = sliderStart + this._scrollbarState.getSliderSize();
+		const scale = dom.getDomNodeScale(this.domNode.domNode);
+		const sliderStart = domTop + (this._scrollbarState.getArrowSize() + this._scrollbarState.getSliderPosition()) * scale;
+		const sliderStop = sliderStart + this._scrollbarState.getSliderSize() * scale;
 		const pointerPos = this._sliderPointerPosition(e);
 		if (sliderStart <= pointerPos && pointerPos <= sliderStop) {
 			// Act as if it was a pointer down on the slider
@@ -216,8 +217,9 @@ export abstract class AbstractScrollbar extends Widget {
 			offsetY = e.offsetY;
 		} else {
 			const domNodePosition = dom.getDomNodePagePosition(this.domNode.domNode);
-			offsetX = e.pageX - domNodePosition.left;
-			offsetY = e.pageY - domNodePosition.top;
+			const scale = dom.getDomNodeScale(this.domNode.domNode);
+			offsetX = (e.pageX - domNodePosition.left) / scale;
+			offsetY = (e.pageY - domNodePosition.top) / scale;
 		}
 
 		const isMouse = (e.pointerType === 'mouse');
@@ -246,6 +248,7 @@ export abstract class AbstractScrollbar extends Widget {
 		const initialPointerPosition = this._sliderPointerPosition(e);
 		const initialPointerOrthogonalPosition = this._sliderOrthogonalPointerPosition(e);
 		const initialScrollbarState = this._scrollbarState.clone();
+		const scale = dom.getDomNodeScale(this.domNode.domNode);
 		this.slider.toggleClassName('active', true);
 
 		this._pointerMoveMonitor.startMonitoring(
@@ -263,7 +266,7 @@ export abstract class AbstractScrollbar extends Widget {
 				}
 
 				const pointerPosition = this._sliderPointerPosition(pointerMoveData);
-				const pointerDelta = pointerPosition - initialPointerPosition;
+				const pointerDelta = (pointerPosition - initialPointerPosition) / scale;
 				this._setDesiredScrollPositionNow(initialScrollbarState.getDesiredScrollPositionFromDelta(pointerDelta));
 			},
 			() => {

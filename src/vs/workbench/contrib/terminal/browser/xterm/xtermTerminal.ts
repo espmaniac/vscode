@@ -12,7 +12,7 @@ import type { SerializeAddon as SerializeAddonType } from '@xterm/addon-serializ
 import type { ImageAddon as ImageAddonType } from '@xterm/addon-image';
 import type { ClipboardAddon as ClipboardAddonType } from '@xterm/addon-clipboard';
 import * as dom from '../../../../../base/browser/dom.js';
-import { IXtermCore } from '../xterm-private.js';
+import { IXtermCore, IXtermPointerPosition } from '../xterm-private.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { IEditorOptions } from '../../../../../editor/common/config/editorOptions.js';
@@ -506,10 +506,35 @@ export class XtermTerminal extends Disposable implements IXtermTerminal, IDetach
 		return result;
 	}
 
+	/**
+	 * xterm.js compares positions of the pointer in the page with the sizes of its cells, which are off while the terminal
+	 * shows scaled, such as in a window on a canvas: it gets the positions as they would be without the scale.
+	 */
+	private _followScale(): void {
+		const coords = this._core._mouseCoordsService;
+		if (!coords) {
+			return;
+		}
+
+		const withoutScale = (event: IXtermPointerPosition, element: HTMLElement): IXtermPointerPosition => {
+			const scale = dom.getDomNodeScale(element);
+			if (Math.abs(scale - 1) < 0.001) {
+				return event;
+			}
+			const { left, top } = element.getBoundingClientRect();
+			return { clientX: left + (event.clientX - left) / scale, clientY: top + (event.clientY - top) / scale };
+		};
+		const getCoords = coords.getCoords;
+		const getMouseReportCoords = coords.getMouseReportCoords;
+		coords.getCoords = (event, element, ...args) => getCoords.call(coords, withoutScale(event, element), element, ...args);
+		coords.getMouseReportCoords = (event, element) => getMouseReportCoords.call(coords, withoutScale(event, element), element);
+	}
+
 	attachToElement(container: HTMLElement, partialOptions?: Partial<IXtermAttachToElementOptions>): HTMLElement {
 		const options: IXtermAttachToElementOptions = { enableGpu: true, ...partialOptions };
 		if (!this._attached) {
 			this.raw.open(container);
+			this._followScale();
 		}
 
 		updateTerminalFontRendering(this.raw, this._terminalConfigurationService.config.fontRendering);

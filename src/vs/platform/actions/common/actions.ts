@@ -125,6 +125,9 @@ export class MenuId {
 	static readonly ModalEditorEditorTitle = new MenuId('ModalEditorEditorTitle');
 	static readonly CompactWindowEditorTitle = new MenuId('CompactWindowEditorTitle');
 	static readonly EditorTitleRun = new MenuId('EditorTitleRun');
+	static readonly CanvasContext = new MenuId('CanvasContext');
+	static readonly CanvasOpenTool = new MenuId('CanvasOpenTool');
+	static readonly EditorCanvasDock = new MenuId('EditorCanvasDock');
 	static readonly EditorTitleContext = new MenuId('EditorTitleContext');
 	static readonly EditorTitleContextShare = new MenuId('EditorTitleContextShare');
 	static readonly EmptyEditorGroup = new MenuId('EmptyEditorGroup');

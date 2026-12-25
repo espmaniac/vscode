@@ -17,7 +17,8 @@ import { ViewContainerLocation } from '../../common/views.js';
 import { IPaneCompositePartService, IPinnedViewContainerState } from '../../services/panecomposite/browser/panecomposite.js';
 import { Disposable, DisposableStore } from '../../../base/common/lifecycle.js';
 import { IPaneCompositePart } from './paneCompositePart.js';
-import { SINGLE_WINDOW_PARTS } from '../../services/layout/browser/layoutService.js';
+import { IWorkbenchLayoutService, SINGLE_WINDOW_PARTS } from '../../services/layout/browser/layoutService.js';
+import { ToolWindowsPart } from './canvas/toolWindowsPart.js';
 
 export class PaneCompositePartService extends Disposable implements IPaneCompositePartService {
 
@@ -28,9 +29,11 @@ export class PaneCompositePartService extends Disposable implements IPaneComposi
 	readonly onDidChangePinnedViewContainers: Event<ViewContainerLocation>;
 
 	private readonly paneCompositeParts = new Map<ViewContainerLocation, IPaneCompositePart>();
+	private readonly toolWindows: ToolWindowsPart;
 
 	constructor(
 		@IInstantiationService instantiationService: IInstantiationService,
+		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 	) {
 		super();
 
@@ -42,7 +45,10 @@ export class PaneCompositePartService extends Disposable implements IPaneComposi
 		this.paneCompositeParts.set(ViewContainerLocation.Sidebar, sideBarPart);
 		this.paneCompositeParts.set(ViewContainerLocation.AuxiliaryBar, auxiliaryBarPart);
 
-		const viewContainerLocations = [ViewContainerLocation.Sidebar, ViewContainerLocation.Panel, ViewContainerLocation.AuxiliaryBar];
+		this.toolWindows = this._register(instantiationService.createInstance(ToolWindowsPart, (id: string, location: ViewContainerLocation) => this.openPaneComposite(id, location, true)));
+		this.paneCompositeParts.set(ViewContainerLocation.Canvas, this.toolWindows);
+
+		const viewContainerLocations = [ViewContainerLocation.Sidebar, ViewContainerLocation.Panel, ViewContainerLocation.AuxiliaryBar, ViewContainerLocation.Canvas];
 
 		const eventDisposables = this._register(new DisposableStore());
 		this.onDidPaneCompositeOpen = Event.any(...viewContainerLocations.map(loc => Event.map(this.paneCompositeParts.get(loc)!.onDidPaneCompositeOpen, composite => { return { composite, viewContainerLocation: loc }; }, eventDisposables)));
@@ -64,6 +70,27 @@ export class PaneCompositePartService extends Disposable implements IPaneComposi
 
 	getActivePaneComposite(viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined {
 		return this.getPartByLocation(viewContainerLocation).getActivePaneComposite();
+	}
+
+	getVisiblePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined {
+		if (viewContainerLocation === ViewContainerLocation.Canvas) {
+			return this.toolWindows.getVisiblePaneComposite(id);
+		}
+
+		const active = this.getActivePaneComposite(viewContainerLocation);
+		return active?.getId() === id ? active : undefined;
+	}
+
+	hidePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): void {
+		if (viewContainerLocation === ViewContainerLocation.Canvas) {
+			this.toolWindows.hidePaneComposite(id);
+		} else if (this.getVisiblePaneComposite(id, viewContainerLocation)) {
+			this.layoutService.setPartHidden(true, this.getPartId(viewContainerLocation));
+		}
+	}
+
+	togglePaneCompositeWindow(id: string, focus: boolean): Promise<void> {
+		return this.toolWindows.togglePaneComposite(id, focus);
 	}
 
 	getPaneComposite(id: string, viewContainerLocation: ViewContainerLocation): PaneCompositeDescriptor | undefined {

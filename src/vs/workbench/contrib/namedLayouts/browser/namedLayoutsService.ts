@@ -1470,7 +1470,7 @@ function isPinnedViewContainers(value: unknown): value is IPinnedViewContainerSt
 
 function isViewLocations(value: unknown): value is IViewLocationCustomizations {
 	return isRecord(value)
-		&& isRecord(value.viewContainerLocations) && Object.values(value.viewContainerLocations).every(location => location === ViewContainerLocation.Sidebar || location === ViewContainerLocation.Panel || location === ViewContainerLocation.AuxiliaryBar)
+		&& isRecord(value.viewContainerLocations) && Object.values(value.viewContainerLocations).every(location => location === ViewContainerLocation.Sidebar || location === ViewContainerLocation.Panel || location === ViewContainerLocation.AuxiliaryBar || location === ViewContainerLocation.Canvas)
 		&& isRecord(value.viewLocations) && Object.values(value.viewLocations).every(viewContainerId => typeof viewContainerId === 'string');
 }
 

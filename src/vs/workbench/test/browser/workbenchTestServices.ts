@@ -790,6 +790,13 @@ export class TestPaneCompositeService extends Disposable implements IPaneComposi
 	getActivePaneComposite(viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined {
 		return this.getPartByLocation(viewContainerLocation).getActivePaneComposite();
 	}
+	getVisiblePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined {
+		return this.getActivePaneComposite(viewContainerLocation);
+	}
+	hidePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): void {
+		this.hideActivePaneComposite(viewContainerLocation);
+	}
+	async togglePaneCompositeWindow(): Promise<void> { }
 	getPaneComposite(id: string, viewContainerLocation: ViewContainerLocation): PaneCompositeDescriptor | undefined {
 		return this.getPartByLocation(viewContainerLocation).getPaneComposite(id);
 	}

@@ -20,7 +20,7 @@ import { InputFocusedContext } from '../common/contextkeys.js';
 import { mainWindow } from '../../../base/browser/window.js';
 import { addDisposableListener, EventType, getActiveWindow, isEditableElement, onDidRegisterWindow, trackFocus } from '../../../base/browser/dom.js';
 
-const KEYBINDING_CONTEXT_ATTR = 'data-keybinding-context';
+export const KEYBINDING_CONTEXT_ATTR = 'data-keybinding-context';
 
 export class Context implements IContext {
 

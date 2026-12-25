@@ -504,7 +504,6 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 		// Configuration changes
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
-
 			// Layout related
 			if ([
 				...TITLE_BAR_SETTINGS,
@@ -945,6 +944,14 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			} else {
 				this.stateModel.setRuntimeValue(LayoutStateKeys.SIDEBAR_HIDDEN, true);
 			}
+		}
+
+		// With a canvas, view containers are windows on it, unless the user docked them: a part without any stays hidden
+		if (this.showsToolsInWindows(ViewContainerLocation.Panel)) {
+			this.stateModel.setRuntimeValue(LayoutStateKeys.PANEL_HIDDEN, true);
+		}
+		if (this.showsToolsInWindows(ViewContainerLocation.AuxiliaryBar)) {
+			this.stateModel.setRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN, true);
 		}
 
 		// Panel View Container To Restore
@@ -2562,6 +2569,34 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		}
 	}
 
+	/**
+	 * Whether a part has no view containers, as those it would have are in windows on the canvas.
+	 */
+	private showsToolsInWindows(location: ViewContainerLocation): boolean {
+		return this.configurationService.getValue<boolean>(LayoutSettings.INFINITE_CANVAS) === true
+			&& this.viewDescriptorService.getViewContainersByLocation(ViewContainerLocation.Canvas).length > 0
+			&& this.viewDescriptorService.getViewContainersByLocation(location).length === 0;
+	}
+
+	/**
+	 * Showing a part that has no view containers shows the window of the one it would have by default, such as of the
+	 * terminal for the panel, or hides it while it shows. Returns whether it does.
+	 */
+	private toggleToolWindow(location: ViewContainerLocation): boolean {
+		if (!this.showsToolsInWindows(location)) {
+			return false;
+		}
+
+		const id = this.viewDescriptorService.getDefaultViewContainer(location)?.id;
+		if (id && this.paneCompositeService.getVisiblePaneComposite(id, ViewContainerLocation.Canvas)) {
+			this.paneCompositeService.hidePaneComposite(id, ViewContainerLocation.Canvas);
+		} else if (id) {
+			this.paneCompositeService.openPaneComposite(id, ViewContainerLocation.Canvas, true);
+		}
+
+		return true;
+	}
+
 	private hasViews(id: string): boolean {
 		const viewContainer = this.viewDescriptorService.getViewContainerById(id);
 		if (!viewContainer) {
@@ -2678,6 +2713,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 		if (!hidden && this.setAuxiliaryBarMaximized(false) && this.isVisible(Parts.PANEL_PART)) {
 			return; // return: leaving maximised auxiliary bar made this part visible
+		}
+
+		if (!hidden && this.toggleToolWindow(ViewContainerLocation.Panel)) {
+			return; // return: there is a window instead
 		}
 
 		const wasHidden = !this.isVisible(Parts.PANEL_PART);
@@ -2939,6 +2978,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	private setAuxiliaryBarHidden(hidden: boolean, skipLayout?: boolean): void {
 		if (hidden && this.setAuxiliaryBarMaximized(false) && !this.isVisible(Parts.AUXILIARYBAR_PART)) {
 			return; // return: leaving maximised auxiliary bar made this part hidden
+		}
+
+		if (!hidden && this.toggleToolWindow(ViewContainerLocation.AuxiliaryBar)) {
+			return; // return: there is a window instead
 		}
 
 		this.stateModel.setRuntimeValue(LayoutStateKeys.AUXILIARYBAR_HIDDEN, hidden);

@@ -223,7 +223,10 @@ export abstract class AbstractPaneCompositePart extends CompositePart<PaneCompos
 			}
 
 			if (activeContainers.length) {
-				if (isActive) {
+				if (isActive && this.location === ViewContainerLocation.Sidebar && this.isOnCanvas(viewletDescriptor.id)) {
+					// It was moved to the canvas: others show by their icons in the activity bar, once the user asks for them
+					this.layoutService.setPartHidden(true, this.partId);
+				} else if (isActive) {
 					const defaultViewletId = this.viewDescriptorService.getDefaultViewContainer(this.location)?.id;
 					const containerToOpen = activeContainers.filter(c => c.id === defaultViewletId)[0] || activeContainers[0];
 					this.doOpenPaneComposite(containerToOpen.id);
@@ -238,6 +241,11 @@ export abstract class AbstractPaneCompositePart extends CompositePart<PaneCompos
 		this._register(this.extensionService.onDidRegisterExtensions(() => {
 			this.layoutCompositeBar();
 		}));
+	}
+
+	private isOnCanvas(id: string): boolean {
+		const container = this.viewDescriptorService.getViewContainerById(id);
+		return !!container && this.viewDescriptorService.getViewContainerLocation(container) === ViewContainerLocation.Canvas;
 	}
 
 	private onDidOpen(composite: IComposite): void {

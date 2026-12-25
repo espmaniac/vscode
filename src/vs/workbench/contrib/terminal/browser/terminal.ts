@@ -18,7 +18,8 @@ import { IExtensionTerminalProfile, IReconnectionProperties, IShellIntegration, 
 import { IColorTheme } from '../../../../platform/theme/common/themeService.js';
 import { IWorkspaceFolder } from '../../../../platform/workspace/common/workspace.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
-import { IEditableData } from '../../../common/views.js';
+import { IEditableData, ViewContainerLocation } from '../../../common/views.js';
+import { isHorizontal, Position } from '../../../services/layout/browser/layoutService.js';
 import { ITerminalStatusList } from './terminalStatusList.js';
 import { XtermTerminal } from './xterm/xtermTerminal.js';
 import { IRegisterContributedProfileArgs, IRemoteTerminalAttachTarget, IStartExtensionTerminalRequest, ITerminalConfiguration, ITerminalFont, ITerminalProcessExtHostProxy, ITerminalProcessInfo } from '../common/terminal.js';
@@ -363,6 +364,14 @@ export interface ITerminalEditingService {
 	 * @param instance The terminal instance to set as editing, or undefined to clear.
 	 */
 	setEditingTerminal(instance: ITerminalInstance | undefined): void;
+}
+
+/**
+ * How the terminals of a group are beside each other: side by side where the terminals are wide, which is in a panel at the
+ * top or bottom and in a window on the canvas, else one above the other.
+ */
+export function getTerminalSplitOrientation(location: ViewContainerLocation | null, panelPosition: Position): Orientation {
+	return location === ViewContainerLocation.Canvas || location === ViewContainerLocation.Panel && isHorizontal(panelPosition) ? Orientation.HORIZONTAL : Orientation.VERTICAL;
 }
 
 export const enum Direction {

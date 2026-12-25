@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Disposable, IDisposable, toDisposable, DisposableStore, DisposableMap } from '../../../../base/common/lifecycle.js';
-import { IViewDescriptorService, ViewContainer, IViewDescriptor, IView, ViewContainerLocation, IViewPaneContainer } from '../../../common/views.js';
+import { Extensions as ViewExtensions, IViewContainersRegistry, IViewDescriptorService, ViewContainer, IViewDescriptor, IView, ViewContainerLocation, IViewPaneContainer } from '../../../common/views.js';
 import { FocusedViewContext, getEnabledViewContainerContextKey, getVisbileViewContextKey, LayoutModeContext } from '../../../common/contextkeys.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
@@ -34,6 +34,7 @@ import { IPaneCompositePartService } from '../../panecomposite/browser/panecompo
 import { ICommandActionTitle, ILocalizedString } from '../../../../platform/action/common/action.js';
 import { IEditorService } from '../../editor/common/editorService.js';
 import { IViewsService } from '../common/viewsService.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 
 export class ViewsService extends Disposable implements IViewsService {
 
@@ -81,7 +82,14 @@ export class ViewsService extends Disposable implements IViewsService {
 
 		// View Container Visibility
 		this._register(this.paneCompositeService.onDidPaneCompositeOpen(e => this._onDidChangeViewContainerVisibility.fire({ id: e.composite.getId(), visible: true, location: e.viewContainerLocation })));
-		this._register(this.paneCompositeService.onDidPaneCompositeClose(e => this._onDidChangeViewContainerVisibility.fire({ id: e.composite.getId(), visible: false, location: e.viewContainerLocation })));
+		this._register(this.paneCompositeService.onDidPaneCompositeClose(e => {
+			// The blur event may not fire when the focused element is hidden: commands that toggle a view would hide it once more
+			if (e.viewContainerLocation === ViewContainerLocation.Canvas && this.focusedContainer()?.id === e.composite.getId()) {
+				this.focusedViewContextKey.reset();
+				this._onDidChangeFocusedView.fire();
+			}
+			this._onDidChangeViewContainerVisibility.fire({ id: e.composite.getId(), visible: false, location: e.viewContainerLocation });
+		}));
 
 		this.focusedViewContextKey = FocusedViewContext.bindTo(contextKeyService);
 	}
@@ -149,6 +157,9 @@ export class ViewsService extends Disposable implements IViewsService {
 		this.registerPaneComposite(viewContainer, to);
 
 		// Open view container if part is visible and there is only one view container in location
+		if (to === ViewContainerLocation.Canvas) {
+			return; // what moves it there opens its window, where the user wants it
+		}
 		if (
 			this.layoutService.isVisible(this.paneCompositeService.getPartId(to)) &&
 			this.viewDescriptorService.getViewContainersByLocation(to).filter(vc => this.isViewContainerActive(vc.id)).length === 1
@@ -211,7 +222,7 @@ export class ViewsService extends Disposable implements IViewsService {
 			return false;
 		}
 
-		return this.paneCompositeService.getActivePaneComposite(viewContainerLocation)?.getId() === id;
+		return !!this.paneCompositeService.getVisiblePaneComposite(id, viewContainerLocation);
 	}
 
 	// Multiple view containers can be active/inactive at a time in a location
@@ -255,6 +266,9 @@ export class ViewsService extends Disposable implements IViewsService {
 		const viewContainer = this.viewDescriptorService.getViewContainerById(id);
 		if (viewContainer) {
 			const viewContainerLocation = this.viewDescriptorService.getViewContainerLocation(viewContainer);
+			if (viewContainerLocation === ViewContainerLocation.Canvas) {
+				return this.paneCompositeService.hidePaneComposite(id, viewContainerLocation);
+			}
 			const isActive = viewContainerLocation !== null && this.paneCompositeService.getActivePaneComposite(viewContainerLocation);
 			if (viewContainerLocation !== null) {
 				return isActive ? this.layoutService.setPartHidden(true, this.paneCompositeService.getPartId(viewContainerLocation)) : undefined;
@@ -336,6 +350,8 @@ export class ViewsService extends Disposable implements IViewsService {
 							this.layoutService.setPartHidden(true, Parts.SIDEBAR_PART);
 						} else if (location === ViewContainerLocation.Panel || location === ViewContainerLocation.AuxiliaryBar) {
 							this.paneCompositeService.hideActivePaneComposite(location);
+						} else if (location === ViewContainerLocation.Canvas) {
+							this.paneCompositeService.hidePaneComposite(viewContainer.id, location);
 						}
 
 						// The blur event doesn't fire on WebKit when the focused element is hidden,
@@ -358,12 +374,7 @@ export class ViewsService extends Disposable implements IViewsService {
 			return null;
 		}
 
-		const activePaneComposite = this.paneCompositeService.getActivePaneComposite(location);
-		if (activePaneComposite?.getId() === viewContainer.id) {
-			return activePaneComposite.getViewPaneContainer() || null;
-		}
-
-		return null;
+		return this.paneCompositeService.getVisiblePaneComposite(viewContainer.id, location)?.getViewPaneContainer() ?? null;
 	}
 
 	getViewProgressIndicator(viewId: string): IProgressIndicator | undefined {
@@ -398,8 +409,47 @@ export class ViewsService extends Disposable implements IViewsService {
 		return this.paneCompositeService.getProgressIndicator(viewContainer.id, viewContainerLocation);
 	}
 
+	private focusedContainer(): ViewContainer | null {
+		const focusedView = this.getFocusedView();
+		return focusedView && this.viewDescriptorService.getViewContainerByViewId(focusedView.id);
+	}
+
+	/**
+	 * Offers the view container in the menu of the canvas, to open in a window where the menu is.
+	 */
+	private registerOpenOnCanvasAction(viewContainer: ViewContainer): IDisposable {
+		const that = this;
+		return registerAction2(class OpenOnCanvasAction extends Action2 {
+			constructor() {
+				super({
+					id: `workbench.action.canvas.open.${viewContainer.id}`,
+					title: viewContainer.title,
+					menu: {
+						id: MenuId.CanvasOpenTool,
+						when: ContextKeyExpr.has(getEnabledViewContainerContextKey(viewContainer.id)),
+						group: Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).getViewContainerLocation(viewContainer) === ViewContainerLocation.Sidebar ? '1_sidebar' : '2_canvas',
+						order: viewContainer.order
+					}
+				});
+			}
+			async run(accessor: ServicesAccessor, context?: unknown): Promise<void> {
+				await that.openOnCanvas(viewContainer, accessor.get(ICommandService), context);
+			}
+		});
+	}
+
+	private async openOnCanvas(viewContainer: ViewContainer, commandService: ICommandService, context: unknown): Promise<void> {
+		// What shows in a part of the workbench moves out of it, what has a window shows it
+		if (this.viewDescriptorService.getViewContainerLocation(viewContainer) !== ViewContainerLocation.Canvas) {
+			this.viewDescriptorService.moveViewContainerToLocation(viewContainer, ViewContainerLocation.Canvas, undefined, 'canvasMenu');
+		}
+		await commandService.executeCommand('_workbench.canvas.placeNextAt', context);
+		await this.openViewContainer(viewContainer.id, true);
+	}
+
 	private registerOpenViewContainerAction(viewContainer: ViewContainer): IDisposable {
 		const disposables = new DisposableStore();
+		disposables.add(this.registerOpenOnCanvasAction(viewContainer));
 		if (viewContainer.openCommandActionDescriptor) {
 			const { id, mnemonicTitle, keybindings, order } = viewContainer.openCommandActionDescriptor ?? { id: viewContainer.id };
 			const title = viewContainer.openCommandActionDescriptor.title ?? viewContainer.title;
@@ -443,6 +493,13 @@ export class ViewsService extends Disposable implements IViewsService {
 						}
 						case ViewContainerLocation.Panel:
 							if (!viewsService.isViewContainerVisible(viewContainer.id) || !layoutService.hasFocus(Parts.PANEL_PART)) {
+								await viewsService.openViewContainer(viewContainer.id, true);
+							} else {
+								viewsService.closeViewContainer(viewContainer.id);
+							}
+							break;
+						case ViewContainerLocation.Canvas:
+							if (that.focusedContainer() !== viewContainer) {
 								await viewsService.openViewContainer(viewContainer.id, true);
 							} else {
 								viewsService.closeViewContainer(viewContainer.id);
@@ -526,6 +583,8 @@ export class ViewsService extends Disposable implements IViewsService {
 					if (viewDescriptorService.getViewLocationById(viewDescriptor.id) === ViewContainerLocation.Sidebar) {
 						// focus the editor if the view is focused and in the side bar
 						editorGroupService.activeGroup.focus();
+					} else if (viewLocation === ViewContainerLocation.Canvas) {
+						that.closeView(viewDescriptor.id);
 					} else if (viewLocation !== null) {
 						// otherwise hide the part where the view lives if focused
 						layoutService.setPartHidden(true, that.paneCompositeService.getPartId(viewLocation));

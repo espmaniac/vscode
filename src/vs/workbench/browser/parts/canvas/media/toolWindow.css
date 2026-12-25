@@ -1,0 +1,98 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.monaco-workbench .part.tool-window {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	width: 100%;
+	height: 100%;
+	border-radius: inherit;
+	color: var(--vscode-sideBar-foreground);
+	background-color: var(--vscode-sideBar-background);
+}
+
+.monaco-workbench .part.tool-window > .composite.title {
+	display: flex;
+	flex: none;
+	align-items: center;
+	box-sizing: border-box;
+	width: 100%;
+	height: 35px;
+	padding: 0 8px 0 24px;
+	overflow: hidden;
+}
+
+.monaco-workbench .part.tool-window > .composite.title > .title-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 0;
+	line-height: 35px;
+}
+
+.monaco-workbench .part.tool-window > .composite.title > .title-label h2 {
+	overflow: hidden;
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	text-transform: none;
+	white-space: nowrap;
+	cursor: default;
+}
+
+.monaco-workbench .part.tool-window .tool-window-icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+}
+
+.monaco-workbench .part.tool-window > .composite.title > .title-actions {
+	flex: none;
+	max-width: 70%;
+	height: 35px;
+	padding: 0;
+}
+
+.monaco-workbench .part.tool-window > .content {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	font-size: 13px;
+}
+
+.monaco-workbench .part.tool-window > .content > .composite {
+	width: 100%;
+	height: 100%;
+}
+
+/* The icon of a view container that is a window on the canvas: open, but not in the side bar */
+.monaco-workbench .action-item.in-window > .active-item-indicator::after {
+	content: '';
+	position: absolute;
+	bottom: 1px;
+	left: calc(50% - 5px);
+	width: 10px;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--vscode-activityBar-foreground);
+}
+
+.monaco-workbench .activitybar .action-item.in-window > .active-item-indicator::after {
+	top: calc(50% - 5px);
+	bottom: auto;
+	left: 1px;
+	width: 2px;
+	height: 10px;
+}
+
+.monaco-workbench .activitybar.right .action-item.in-window > .active-item-indicator::after {
+	right: 1px;
+	left: auto;
+}

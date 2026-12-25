@@ -867,6 +867,49 @@ export function getDomNodePagePosition(domNode: HTMLElement): IDomNodePagePositi
 	};
 }
 
+export interface IFixedPositionOrigin {
+	readonly left: number;
+	readonly top: number;
+	readonly scale: number;
+}
+
+/**
+ * Tells where in the viewport the coordinates of `position: fixed` start for what is in an element, and their scale: they
+ * are those of the viewport, unless the element is in one with a transform, such as in a window on a canvas.
+ */
+export class FixedPositionProbe {
+
+	private static readonly SIZE = 100;
+
+	private readonly element = $('div', { 'aria-hidden': 'true' });
+
+	constructor(parent: HTMLElement) {
+		Object.assign(this.element.style, { position: 'fixed', top: '0', left: '0', width: `${FixedPositionProbe.SIZE}px`, height: '0', visibility: 'hidden', pointerEvents: 'none' });
+		parent.appendChild(this.element);
+	}
+
+	measure(): IFixedPositionOrigin {
+		const { left, top, width } = this.element.getBoundingClientRect();
+		return width > 0 ? { left, top, scale: width / FixedPositionProbe.SIZE } : { left: 0, top: 0, scale: 1 };
+	}
+}
+
+/**
+ * Returns how much larger an element shows than it is laid out, because of a `transform: scale()` on it or on what it
+ * is in. Positions of the pointer in the page are to be divided by it to compare them with sizes in the element.
+ */
+export function getDomNodeScale(domNode: HTMLElement): number {
+	// The longer side is the more exact one, such as of a sash
+	const { offsetWidth, offsetHeight } = domNode;
+	if (offsetWidth === 0 && offsetHeight === 0) {
+		return 1;
+	}
+
+	const { width, height } = domNode.getBoundingClientRect();
+	const scale = offsetWidth > offsetHeight ? width / offsetWidth : height / offsetHeight;
+	return scale > 0 ? scale : 1;
+}
+
 /**
  * Returns the effective zoom on a given element before window zoom level is applied
  */

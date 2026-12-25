@@ -247,6 +247,15 @@ export interface IEditorGroupsView {
 	/** Whether the part was created asking for it (see `ICreateEditorPartOptions.singleTabTitleProvidedByEditor`). */
 	readonly singleTabTitleProvidedByEditor?: boolean;
 
+	/** Whether the groups of the part are windows (see `IEditorPart.opensEditorsInOwnGroup`). */
+	readonly opensEditorsInOwnGroup?: boolean;
+
+	/**
+	 * Runs what activates another group than the user asked for, such as the next one as a group closes: a part that brings
+	 * its active group into view leaves the view as it is.
+	 */
+	runWithoutReveal?(run: () => void): void;
+
 	readonly onDidVisibilityChange: Event<boolean>;
 
 	getGroup(identifier: GroupIdentifier): IEditorGroupView | undefined;

@@ -34,6 +34,7 @@ export class ViewContentWidgets extends ViewPart {
 
 	public domNode: FastDomNode<HTMLElement>;
 	public overflowingContentWidgetsDomNode: FastDomNode<HTMLElement>;
+	private readonly _fixedPositionProbe: dom.FixedPositionProbe;
 
 	constructor(context: ViewContext, viewDomNode: FastDomNode<HTMLElement>) {
 		super(context);
@@ -49,6 +50,7 @@ export class ViewContentWidgets extends ViewPart {
 		this.overflowingContentWidgetsDomNode = createFastDomNode(document.createElement('div'));
 		PartFingerprints.write(this.overflowingContentWidgetsDomNode, PartFingerprint.OverflowingContentWidgets);
 		this.overflowingContentWidgetsDomNode.setClassName('overflowingContentWidgets');
+		this._fixedPositionProbe = new dom.FixedPositionProbe(this.overflowingContentWidgetsDomNode.domNode);
 	}
 
 	public override dispose(): void {
@@ -113,7 +115,7 @@ export class ViewContentWidgets extends ViewPart {
 	}
 
 	public addWidget(_widget: IContentWidget): void {
-		const myWidget = new Widget(this._context, this._viewDomNode, _widget);
+		const myWidget = new Widget(this._context, this._viewDomNode, _widget, this._fixedPositionProbe);
 		this._widgets[myWidget.id] = myWidget;
 
 		if (myWidget.allowEditorOverflow) {
@@ -226,7 +228,7 @@ class Widget {
 	private _renderData: IRenderData | null;
 	public readonly useDisplayNone: boolean;
 
-	constructor(context: ViewContext, viewDomNode: FastDomNode<HTMLElement>, actual: IContentWidget) {
+	constructor(context: ViewContext, viewDomNode: FastDomNode<HTMLElement>, actual: IContentWidget, private readonly _fixedPositionProbe: dom.FixedPositionProbe) {
 		this._context = context;
 		this._viewDomNode = viewDomNode;
 		this._actual = actual;
@@ -379,11 +381,17 @@ class Widget {
 		const domNodePosition = dom.getDomNodePagePosition(this._viewDomNode.domNode);
 		const elDocument = this._viewDomNode.domNode.ownerDocument;
 		const elWindow = elDocument.defaultView;
-		const absoluteAboveTop = domNodePosition.top + aboveTop - (elWindow?.scrollY ?? 0);
-		const absoluteBelowTop = domNodePosition.top + belowTop - (elWindow?.scrollY ?? 0);
+		// The anchor scales with the editor (see `createCoordinatesRelativeToEditor`), a widget that is positioned in the page does not
+		const scale = this._fixedOverflowWidgets ? dom.getDomNodeScale(this._viewDomNode.domNode) : 1;
+		// Where the widget is in an element with a transform, it is positioned in that one, and scales with it
+		const origin = this._fixedOverflowWidgets ? this._fixedPositionProbe.measure() : { left: 0, top: 0, scale: 1 };
+		width *= origin.scale;
+		height *= origin.scale;
+		const absoluteAboveTop = domNodePosition.top + anchor.top * scale - height - (elWindow?.scrollY ?? 0);
+		const absoluteBelowTop = domNodePosition.top + belowTop * scale - (elWindow?.scrollY ?? 0);
 
 		const windowSize = dom.getClientArea(elDocument.body);
-		const [left, absoluteAboveLeft] = this._layoutHorizontalSegmentInPage(windowSize, domNodePosition, anchor.left - ctx.scrollLeft + this._contentLeft, width);
+		const [left, absoluteAboveLeft] = this._layoutHorizontalSegmentInPage(windowSize, domNodePosition, (anchor.left - ctx.scrollLeft + this._contentLeft) * scale, width);
 
 		// Leave some clearance to the top/bottom
 		const TOP_PADDING = 22;
@@ -395,10 +403,10 @@ class Widget {
 		if (this._fixedOverflowWidgets) {
 			return {
 				fitsAbove,
-				aboveTop: Math.max(absoluteAboveTop, TOP_PADDING),
+				aboveTop: (Math.max(absoluteAboveTop, TOP_PADDING) - origin.top) / origin.scale,
 				fitsBelow,
-				belowTop: absoluteBelowTop,
-				left: absoluteAboveLeft
+				belowTop: (absoluteBelowTop - origin.top) / origin.scale,
+				left: (absoluteAboveLeft - origin.left) / origin.scale
 			};
 		}
 

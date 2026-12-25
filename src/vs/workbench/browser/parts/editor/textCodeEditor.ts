@@ -38,7 +38,7 @@ export abstract class AbstractTextCodeEditor<T extends IEditorViewState> extends
 	}
 
 	protected createEditorControl(parent: HTMLElement, initialOptions: ICodeEditorOptions): void {
-		this.editorControl = this._register(this.instantiationService.createInstance(CodeEditorWidget, parent, initialOptions, this.getCodeEditorWidgetOptions()));
+		this.editorControl = this._register(this.instantiationService.createInstance(CodeEditorWidget, parent, { ...initialOptions, ...this.createOverflowWidgets() }, this.getCodeEditorWidgetOptions()));
 	}
 
 	protected getCodeEditorWidgetOptions(): ICodeEditorWidgetOptions {
@@ -108,6 +108,7 @@ export abstract class AbstractTextCodeEditor<T extends IEditorViewState> extends
 	}
 
 	override layout(dimension: Dimension): void {
+		this.attachOverflowWidgets();
 		this.editorControl?.layout(dimension);
 	}
 }

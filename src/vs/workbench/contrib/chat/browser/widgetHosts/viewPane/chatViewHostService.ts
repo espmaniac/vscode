@@ -89,7 +89,14 @@ export class ChatViewPaneHost implements IChatViewHost {
 
 	async toggle(): Promise<boolean> {
 		const visible = !this.viewsService.isViewVisible(ChatViewId);
-		this.updatePartVisibility(this.viewDescriptorService.getViewLocationById(ChatViewId), visible);
+		const location = this.viewDescriptorService.getViewLocationById(ChatViewId);
+		if (location !== ViewContainerLocation.Canvas) {
+			this.updatePartVisibility(location, visible);
+		} else if (visible) {
+			await this.viewsService.openView(ChatViewId, true); // a window of its own, rather than a part
+		} else {
+			this.viewsService.closeView(ChatViewId);
+		}
 		return visible;
 	}
 

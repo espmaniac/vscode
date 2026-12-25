@@ -59,7 +59,9 @@ export const enum LayoutSettings {
 	MODERN_UI_FROSTED_GLASS = 'workbench.modernUIFrostedGlass',
 	MODERN_UI_FROSTED_GLASS_OPACITY = 'workbench.modernUIFrostedGlassOpacity',
 	MODERN_UI_EDITOR_TAB_STYLE = 'workbench.experimental.modernUIEditorTabStyle',
-	MODERN_UI_UPPERCASE_VIEW_HEADERS = 'workbench.experimental.modernUIUppercaseViewHeaders'
+	MODERN_UI_UPPERCASE_VIEW_HEADERS = 'workbench.experimental.modernUIUppercaseViewHeaders',
+	INFINITE_CANVAS = 'workbench.experimental.infiniteCanvas',
+	INFINITE_CANVAS_WHEEL = 'workbench.experimental.infiniteCanvasWheel'
 }
 
 export const enum ModernUIFrostedGlassOpacity {

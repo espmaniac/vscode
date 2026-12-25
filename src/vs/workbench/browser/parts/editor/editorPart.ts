@@ -10,7 +10,7 @@ import { Event, Emitter, Relay, PauseableEmitter } from '../../../../base/common
 import { contrastBorder, editorBackground } from '../../../../platform/theme/common/colorRegistry.js';
 import { GroupDirection, GroupsArrangement, GroupOrientation, IMergeGroupOptions, MergeGroupMode, GroupsOrder, GroupLocation, IFindGroupScope, EditorGroupLayout, GroupLayoutArgument, IEditorSideGroup, IEditorDropTargetDelegate, IEditorPart, GroupActivationReason, IEditorGroupActivationEvent } from '../../../services/editor/common/editorGroupsService.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
-import { IView, orthogonal, LayoutPriority, IViewSize, Direction, SerializableGrid, Sizing, ISerializedGrid, ISerializedNode, Orientation, GridBranchNode, isGridBranchNode, GridNode, createSerializedGrid, Grid } from '../../../../base/browser/ui/grid/grid.js';
+import { IView, orthogonal, LayoutPriority, IViewSize, Direction, SerializableGrid, Sizing, ISerializedGrid, ISerializedNode, Orientation, GridBranchNode, isGridBranchNode, GridNode, createSerializedGrid } from '../../../../base/browser/ui/grid/grid.js';
 import { GroupIdentifier, EditorInputWithOptions, IEditorPartOptions, IEditorPartOptionsChangeEvent, GroupModelChangeKind, EditorCloseContext, SideBySideEditor } from '../../../common/editor.js';
 import { EDITOR_GROUP_BORDER, EDITOR_PANE_BACKGROUND } from '../../../common/theme.js';
 import { distinct, coalesce } from '../../../../base/common/arrays.js';
@@ -21,17 +21,24 @@ import { IConfigurationService, IConfigurationChangeEvent } from '../../../../pl
 import { IDisposable, dispose, toDisposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { IStorageService, IStorageValueChangeEvent, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ISerializedEditorGroupModel, isSerializedEditorGroupModel } from '../../../common/editor/editorGroupModel.js';
+import { Canvas } from '../canvas/canvas.js';
+import { IPagePosition } from '../canvas/canvasDocks.js';
+import { ICanvasMenuContext } from '../canvas/canvasMenu.js';
+import { EditorCanvas, IEditorGroupsArrangement } from './editorCanvas.js';
+import { EditorCanvasDropTarget } from './editorCanvasDropTarget.js';
 import { EditorDropTarget } from './editorDropTarget.js';
 import { Color } from '../../../../base/common/color.js';
 import { CenteredViewLayout, CenteredViewState } from '../../../../base/browser/ui/centered/centeredViewLayout.js';
 import { onUnexpectedError } from '../../../../base/common/errors.js';
-import { Parts, IWorkbenchLayoutService, Position, getFloatingEditorVerticalMargins, getFloatingEditorVerticalOuterEdges, getFloatingOuterEdgeOwners, getFloatingPaneCompositeHorizontalMargins } from '../../../services/layout/browser/layoutService.js';
+import { LayoutSettings, Parts, IWorkbenchLayoutService, Position, getFloatingEditorVerticalMargins, getFloatingEditorVerticalOuterEdges, getFloatingOuterEdgeOwners, getFloatingPaneCompositeHorizontalMargins } from '../../../services/layout/browser/layoutService.js';
 import { DeepPartial, assertType } from '../../../../base/common/types.js';
 import { CompositeDragAndDropObserver } from '../../dnd.js';
 import { DeferredPromise, Promises } from '../../../../base/common/async.js';
 import { findGroup } from '../../../services/editor/common/editorGroupFinder.js';
 import { SIDE_GROUP } from '../../../services/editor/common/editorService.js';
 import { IBoundarySashes } from '../../../../base/browser/ui/sash/sash.js';
+import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
+import { StandardMouseEvent } from '../../../../base/browser/mouseEvent.js';
 import { IHostService } from '../../../services/host/browser/host.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { MenuId } from '../../../../platform/actions/common/actions.js';
@@ -87,7 +94,7 @@ const enum GroupMergeReason {
 	Close
 }
 
-class GridWidgetView<T extends IView> implements IView {
+class GridWidgetView implements IView {
 
 	readonly element: HTMLElement = $('.grid-view-container');
 
@@ -99,17 +106,22 @@ class GridWidgetView<T extends IView> implements IView {
 	private _onDidChange = new Relay<{ width: number; height: number } | undefined>();
 	readonly onDidChange = this._onDidChange.event;
 
-	private _gridWidget: Grid<T> | undefined;
+	private _gridWidget: IEditorGroupsArrangement | undefined;
 
-	get gridWidget(): Grid<T> | undefined {
+	get gridWidget(): IEditorGroupsArrangement | undefined {
 		return this._gridWidget;
 	}
 
-	set gridWidget(grid: Grid<T> | undefined) {
-		this.element.textContent = '';
+	set gridWidget(grid: IEditorGroupsArrangement | undefined) {
+		// A canvas stays when the arrangement of its groups changes, with the other windows it has
+		if (this.element.firstElementChild !== grid?.element) {
+			this.element.textContent = '';
+		}
 
 		if (grid) {
-			this.element.appendChild(grid.element);
+			if (!grid.element.parentElement) {
+				this.element.appendChild(grid.element);
+			}
 			this._onDidChange.input = grid.onDidChange;
 		} else {
 			this._onDidChange.input = Event.None;
@@ -190,7 +202,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 	private readonly profileMemento = this.getMemento(StorageScope.PROFILE, StorageTarget.MACHINE);
 
 	private readonly groupViews = new Map<GroupIdentifier, IEditorGroupView>();
-	private mostRecentActiveGroups: GroupIdentifier[] = [];
+	protected mostRecentActiveGroups: GroupIdentifier[] = [];
 
 	protected readonly container = $('.content');
 
@@ -199,9 +211,9 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 
 	private centeredLayoutWidget!: CenteredViewLayout;
 
-	private gridWidget!: SerializableGrid<IEditorGroupView>;
+	protected gridWidget!: IEditorGroupsArrangement;
 	private readonly gridWidgetDisposables = this._register(new DisposableStore());
-	private readonly gridWidgetView = this._register(new GridWidgetView<IEditorGroupView>());
+	private readonly gridWidgetView = this._register(new GridWidgetView());
 
 	constructor(
 		protected readonly editorPartsView: IEditorPartsView,
@@ -259,6 +271,8 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 	get partOptions(): IEditorPartOptions { return this._partOptions; }
 
 	get supportsSplitting(): boolean { return true; }
+
+	get opensEditorsInOwnGroup(): boolean { return false; }
 
 	enforcePartOptions(options: DeepPartial<IEditorPartOptions>): IDisposable {
 		this.enforcedPartOptions.push(options);
@@ -1220,7 +1234,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 	override get onDidChange(): Event<IViewSize | undefined> { return Event.any(this.centeredLayoutWidget.onDidChange, this.onDidSetGridWidget.event); }
 	readonly priority: LayoutPriority = LayoutPriority.High;
 
-	private get gridSeparatorBorder(): Color {
+	protected get gridSeparatorBorder(): Color {
 		return this.theme.getColor(EDITOR_GROUP_BORDER) || this.theme.getColor(contrastBorder) || Color.transparent;
 	}
 
@@ -1361,7 +1375,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 		this._register(addDisposableGenericMouseDownListener(overlay, () => overlay.classList.remove('visible')));
 
 		this._register(CompositeDragAndDropObserver.INSTANCE.registerTarget(this.element, {
-			onDragStart: e => overlay.classList.add('visible'),
+			onDragStart: () => overlay.classList.toggle('visible', !this.opensEditorsInOwnGroup), // a canvas takes views
 			onDragEnd: e => overlay.classList.remove('visible')
 		}));
 
@@ -1469,7 +1483,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 		// Grid Widget (no previous UI state or failed to restore)
 		if (!this.gridWidget || restoreError) {
 			const initialGroup = this.doCreateGroupView();
-			this.doSetGridWidget(new SerializableGrid(initialGroup));
+			this.doSetGridWidget(this.createGroupsArrangement(initialGroup));
 
 			// Ensure a group is active
 			this.doSetGroupActive(initialGroup);
@@ -1519,7 +1533,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 
 		// Create new
 		const groupViews: IEditorGroupView[] = [];
-		const gridWidget = SerializableGrid.deserialize(serializedGrid, {
+		const gridWidget = this.restoreGroupsArrangement(serializedGrid, {
 			fromJSON: (serializedEditorGroup: ISerializedEditorGroupModel | null) => {
 				let groupView: IEditorGroupView;
 				if (reuseGroupViews.length > 0) {
@@ -1536,7 +1550,7 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 
 				return groupView;
 			}
-		}, { styles: { separatorBorder: this.gridSeparatorBorder } });
+		});
 
 		// If the active group was not found when restoring the grid
 		// make sure to make at least one group active. We always need
@@ -1554,7 +1568,21 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 		this.doSetGridWidget(gridWidget);
 	}
 
-	private doSetGridWidget(gridWidget: SerializableGrid<IEditorGroupView>): void {
+	/**
+	 * Creates what arranges the groups of the part, with its first group.
+	 */
+	protected createGroupsArrangement(initialGroup: IEditorGroupView): IEditorGroupsArrangement {
+		return new SerializableGrid(initialGroup);
+	}
+
+	/**
+	 * Creates what arranges the groups of the part from its serialized state.
+	 */
+	protected restoreGroupsArrangement(state: ISerializedGrid, deserializer: { fromJSON(group: ISerializedEditorGroupModel | null): IEditorGroupView }): IEditorGroupsArrangement {
+		return SerializableGrid.deserialize(state, deserializer, { styles: { separatorBorder: this.gridSeparatorBorder } });
+	}
+
+	private doSetGridWidget(gridWidget: IEditorGroupsArrangement): void {
 		let boundarySashes: IBoundarySashes = {};
 
 		if (this.gridWidget) {
@@ -1921,7 +1949,21 @@ export class EditorPart extends Part<IEditorPartMemento> implements IEditorPart,
 	//#endregion
 }
 
+/** What a canvas without windows leaves in the state of the part does not restore in a grid. */
+function withoutEmptyBranches(node: ISerializedNode): ISerializedNode {
+	return node.type === 'leaf' ? node : { ...node, data: node.data.map(withoutEmptyBranches).filter(child => child.type === 'leaf' || child.data.length) };
+}
+
 export class MainEditorPart extends EditorPart {
+
+	/** The canvas with a window for each group, unless the user turned it off. */
+	private canvas: EditorCanvas | undefined;
+	private readonly canvasContainer = $('.editor-canvas');
+	private readonly canvasEnabled: boolean;
+
+	private _surface: Canvas | undefined;
+	/** The canvas itself, which also takes windows that are not of editors. */
+	get surface(): Canvas | undefined { return this._surface; }
 
 	constructor(
 		editorPartsView: IEditorPartsView,
@@ -1931,13 +1973,175 @@ export class MainEditorPart extends EditorPart {
 		@IStorageService storageService: IStorageService,
 		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
 		@IHostService hostService: IHostService,
-		@IContextKeyService contextKeyService: IContextKeyService
+		@IContextKeyService contextKeyService: IContextKeyService,
+		@IContextMenuService private readonly contextMenuService: IContextMenuService
 	) {
 		super(editorPartsView, Parts.EDITOR_PART, '', mainWindow.vscodeWindowId, instantiationService, themeService, configurationService, storageService, layoutService, hostService, contextKeyService);
+
+		this.canvasEnabled = this.supportsCanvas && configurationService.getValue<boolean>(LayoutSettings.INFINITE_CANVAS) === true;
+		if (this.canvasEnabled) {
+			this._register(this.enforcePartOptions({ closeEmptyGroups: true }));
+			this._register(this.onDidChangeActiveGroup(group => this.canvas?.reveal(group)));
+		}
 	}
 
 	// The new tab button shows while its menu has entries, which the `workbench.editor.newTabButton` setting controls.
 	protected override getGroupViewOptions(): IEditorGroupViewOptions | undefined {
 		return { menuIds: { tabsBarAddTab: MenuId.EditorTabsBarAddTab, tabsBarAddTabRecentFirst: true } };
 	}
+
+	//#region Canvas
+
+	/** Whether the part can show a canvas: one whose owner arranges more than editors in it cannot. */
+	protected get supportsCanvas(): boolean { return true; }
+
+	/** Whether editors open in a group of their own, which is a window, rather than as a tab of the active one. */
+	override get opensEditorsInOwnGroup(): boolean { return this.canvasEnabled; }
+
+	protected override createContentArea(parent: HTMLElement, options?: IEditorPartCreationOptions): HTMLElement {
+		const contentArea = super.createContentArea(parent, options);
+		if (this.canvasEnabled) {
+			this._register(this.scopedInstantiationService.createInstance(EditorCanvasDropTarget, this, () => this.canvas));
+		}
+
+		return contentArea;
+	}
+
+	protected override createGroupsArrangement(initialGroup: IEditorGroupView): IEditorGroupsArrangement {
+		if (!this.canvasEnabled) {
+			return super.createGroupsArrangement(initialGroup);
+		}
+
+		return this.restoreGroupsArrangement({ root: { type: 'branch', data: [{ type: 'leaf', data: null, size: 1 }], size: 1 }, orientation: Orientation.HORIZONTAL, width: 0, height: 0 }, { fromJSON: () => initialGroup });
+	}
+
+	protected override restoreGroupsArrangement(state: ISerializedGrid, deserializer: { fromJSON(group: ISerializedEditorGroupModel | null): IEditorGroupView }): IEditorGroupsArrangement {
+		if (!this.canvasEnabled) {
+			return super.restoreGroupsArrangement({ ...state, root: withoutEmptyBranches(state.root) }, deserializer);
+		}
+
+		if (!this._surface) {
+			this._surface = this._register(this.scopedInstantiationService.createInstance(Canvas, {
+				showContextMenu: (e: MouseEvent) => this.showCanvasMenu(e),
+				ensureVisible: () => this.canvas?.ensureCanvasVisible()
+			}));
+			this.canvasContainer.appendChild(this._surface.element);
+		}
+
+		return this.canvas = this.scopedInstantiationService.createInstance(EditorCanvas, state, (data: unknown) => deserializer.fromJSON(data as ISerializedEditorGroupModel | null), this.canvasContainer, this._surface, {
+			join: (group, into) => {
+				if (this.mergeGroup(group, into)) {
+					into.focus();
+				}
+			},
+			minimize: group => this.minimizeGroup(group),
+			toggleMaximize: group => this.toggleMaximizeGroup(group),
+			close: groups => this.closeGroups(groups),
+			dock: (group, side, beside) => this.dockGroup(group, side, beside)
+		}, { separatorBorder: this.gridSeparatorBorder });
+	}
+
+	/**
+	 * Moves a group out of its window, to where it stays as the canvas moves: next to it, or to a group that is there.
+	 */
+	dockGroup(group: IEditorGroupView, side: Direction, beside?: IEditorGroupView): void {
+		const canvas = this.canvas;
+		if (!canvas || group.isEmpty) {
+			return;
+		}
+
+		group.pinEditor(); // the next preview would replace it
+		this._surface?.withoutShift(() => canvas.dock(group, side, beside));
+		group.focus();
+	}
+
+	/**
+	 * Moves the window of a group to a position in the page. A docked group gets a window again, by default where it was.
+	 */
+	moveGroupToWindow(group: IEditorGroupView, at?: IPagePosition): void {
+		const canvas = this.canvas;
+		if (canvas?.isDocked(group)) {
+			this._surface?.withoutShift(() => canvas.undock(group));
+		}
+		if (at) {
+			canvas?.moveTo(group, at);
+		}
+		group.focus();
+	}
+
+	addOwnGroup(source: IEditorGroupView, direction: GroupDirection): IEditorGroupView {
+		const group = this.addGroup(source, direction);
+		this.canvas?.placeInWindow(group);
+
+		return group;
+	}
+
+	private showCanvasMenu(e: MouseEvent): void {
+		this.contextMenuService.showContextMenu({
+			menuId: MenuId.CanvasContext,
+			menuActionOptions: { arg: { clientX: e.clientX, clientY: e.clientY } satisfies ICanvasMenuContext, shouldForwardArgs: true },
+			contextKeyService: this.scopedContextKeyService,
+			getAnchor: () => new StandardMouseEvent(getWindow(this.element), e)
+		});
+	}
+
+	private async closeGroups(groups: readonly IEditorGroupView[]): Promise<void> {
+		for (const group of groups) {
+			if (!await group.closeAllEditors()) {
+				return; // the user wants to keep it
+			}
+		}
+	}
+
+	/**
+	 * Shrinks the window of a group into an icon. Another window gets the focus, without the camera going there.
+	 */
+	minimizeGroup(group: IEditorGroupView): void {
+		const canvas = this.canvas;
+		if (!canvas || group.isEmpty || canvas.isDocked(group)) {
+			return;
+		}
+
+		// What gets the focus as a window closes is what was used last: that is not a minimized one
+		this.mostRecentActiveGroups = [...this.mostRecentActiveGroups.filter(id => id !== group.id), group.id];
+		canvas.minimize(group);
+		if (this.activeGroup === group) {
+			this.runWithoutReveal(() => this.getGroups(GroupsOrder.MOST_RECENTLY_ACTIVE).find(candidate => !candidate.isEmpty && !canvas.isMinimized(candidate))?.focus());
+		}
+	}
+
+	runWithoutReveal(run: () => void): void {
+		if (this._surface) {
+			this._surface.withoutReveal(run);
+		} else {
+			run();
+		}
+	}
+
+	override removeGroup(group: IEditorGroupView | GroupIdentifier, preserveFocus?: boolean): void {
+		this.runWithoutReveal(() => super.removeGroup(group, preserveFocus));
+	}
+
+	override activateGroup(group: IEditorGroupView | GroupIdentifier, preserveWindowOrder?: boolean, reason?: GroupActivationReason): IEditorGroupView {
+		const groupView = super.activateGroup(group, preserveWindowOrder, reason);
+		this.canvas?.reveal(groupView);
+
+		return groupView;
+	}
+
+	// Called as an editor opens without focus, such as by a click in the explorer
+	override restoreGroup(group: IEditorGroupView | GroupIdentifier): IEditorGroupView {
+		const groupView = super.restoreGroup(group);
+		this.canvas?.reveal(groupView);
+
+		return groupView;
+	}
+
+	override centerLayout(active: boolean): void {
+		if (!this.canvasEnabled) {
+			super.centerLayout(active);
+		}
+	}
+
+	//#endregion
 }

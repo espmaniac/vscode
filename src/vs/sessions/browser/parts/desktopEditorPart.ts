@@ -11,6 +11,7 @@ import { ThemeIcon } from '../../../base/common/themables.js';
 import { localize } from '../../../nls.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../platform/contextkey/common/contextkey.js';
+import { IContextMenuService } from '../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../platform/storage/common/storage.js';
 import { IThemeService } from '../../../platform/theme/common/themeService.js';
@@ -123,6 +124,8 @@ export class DesktopMainEditorPart extends MainEditorPart {
 		return !this.agentWorkbenchLayoutService.isVisible(Parts.EDITOR_PART, mainWindow);
 	}
 
+	protected override get supportsCanvas(): boolean { return false; }
+
 	constructor(
 		editorPartsView: IEditorPartsView,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
@@ -132,8 +135,9 @@ export class DesktopMainEditorPart extends MainEditorPart {
 		@IAgentWorkbenchLayoutService private readonly agentWorkbenchLayoutService: IAgentWorkbenchLayoutService,
 		@IHostService hostService: IHostService,
 		@IContextKeyService contextKeyService: IContextKeyService,
+		@IContextMenuService contextMenuService: IContextMenuService,
 	) {
-		super(editorPartsView, _instantiationService, themeService, configurationService, _storageService, agentWorkbenchLayoutService, hostService, contextKeyService);
+		super(editorPartsView, _instantiationService, themeService, configurationService, _storageService, agentWorkbenchLayoutService, hostService, contextKeyService, contextMenuService);
 
 		this._register(configurationService.onDidChangeConfiguration(event => {
 			if (event.affectsConfiguration('workbench.editor.showTabs')) {

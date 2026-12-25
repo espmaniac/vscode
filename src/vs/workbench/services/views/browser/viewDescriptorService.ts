@@ -24,6 +24,8 @@ import { ILogger, ILoggerService } from '../../../../platform/log/common/log.js'
 import { Lazy } from '../../../../base/common/lazy.js';
 import { IViewsService } from '../common/viewsService.js';
 import { windowLogGroup } from '../../log/common/logConstants.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+import { LayoutSettings } from '../../layout/browser/layoutService.js';
 import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
 import { equals } from '../../../../base/common/objects.js';
 
@@ -79,6 +81,7 @@ export class ViewDescriptorService extends Disposable implements IViewDescriptor
 
 	private readonly logger: Lazy<ILogger>;
 	private readonly isSessionsWindow: boolean;
+	private readonly hasCanvas: boolean;
 
 	/**
 	 * Whether extensions are registered, from when on a view whose view container the window does not have, such as one of an extension
@@ -101,8 +104,11 @@ export class ViewDescriptorService extends Disposable implements IViewDescriptor
 		@ITelemetryService private readonly telemetryService: ITelemetryService,
 		@ILoggerService loggerService: ILoggerService,
 		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
+		@IConfigurationService configurationService: IConfigurationService,
 	) {
 		super();
+
+		this.hasCanvas = !environmentService.isSessionsWindow && configurationService.getValue<boolean>(LayoutSettings.INFINITE_CANVAS) === true;
 
 		this.logger = new Lazy(() => loggerService.createLogger(VIEWS_LOG_ID, { name: VIEWS_LOG_NAME, group: windowLogGroup }));
 		this.isSessionsWindow = environmentService.isSessionsWindow;
@@ -343,7 +349,11 @@ export class ViewDescriptorService extends Disposable implements IViewDescriptor
 	}
 
 	getDefaultViewContainerLocation(viewContainer: ViewContainer): ViewContainerLocation {
-		return this.viewContainersRegistry.getViewContainerLocation(viewContainer);
+		const location = this.viewContainersRegistry.getViewContainerLocation(viewContainer);
+
+		// With a canvas, what would show below or beside the editors is a window among them. The primary side bar stays: it
+		// is where the user goes to other files from, which would leave a window behind
+		return this.hasCanvas && location !== ViewContainerLocation.Sidebar ? ViewContainerLocation.Canvas : location;
 	}
 
 	getDefaultContainerById(viewId: string): ViewContainer | null {

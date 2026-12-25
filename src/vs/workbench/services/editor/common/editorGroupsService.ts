@@ -509,6 +509,19 @@ export interface IEditorGroupsContainer {
 export interface IEditorPart extends IEditorGroupsContainer {
 
 	/**
+	 * Whether editors open in a group of their own, such as in a window on
+	 * a canvas, rather than as a tab of the active group. They still open
+	 * as a tab of a group that is asked for, such as by a drop into it.
+	 */
+	readonly opensEditorsInOwnGroup?: boolean;
+
+	/**
+	 * Adds a group for an editor that opens in one of its own, next to
+	 * another group unless that is somewhere else than such groups are.
+	 */
+	addOwnGroup?(source: IEditorGroup, direction: GroupDirection): IEditorGroup;
+
+	/**
 	 * Whether the part is owned by someone else than the editor parts service,
 	 * in which case it is not part of working sets.
 	 */

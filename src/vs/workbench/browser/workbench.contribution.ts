@@ -897,6 +897,24 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
 				'description': localize('modernUI', "Controls whether the Modern UI Update is enabled. When on, the side bars and bottom panel are shown as floating cards with rounded corners and gaps, and a set of refreshed workbench styles is applied, matching the Agents window design."),
 				experiment: { mode: 'auto' },
 			},
+			[LayoutSettings.INFINITE_CANVAS]: {
+				'type': 'boolean',
+				'default': true,
+				'tags': ['experimental'],
+				'description': localize('infiniteCanvas', "Controls whether each editor shows in a window of its own on an endless canvas, which can be panned and zoomed, instead of in tabs and split groups. Takes effect after reloading the window."),
+			},
+			[LayoutSettings.INFINITE_CANVAS_WHEEL]: {
+				'type': 'string',
+				'enum': ['auto', 'zoom', 'pan'],
+				'enumDescriptions': [
+					localize('infiniteCanvasWheel.auto', "A mouse wheel zooms, a trackpad pans."),
+					localize('infiniteCanvasWheel.zoom', "Scrolling zooms with every device, such as for a mouse that scrolls as smoothly as a trackpad."),
+					localize('infiniteCanvasWheel.pan', "Scrolling pans with every device. Zoom by holding Ctrl or Cmd."),
+				],
+				'default': 'auto',
+				'tags': ['experimental'],
+				'description': localize('infiniteCanvasWheel', "Controls what scrolling over the canvas beside the windows does."),
+			},
 			[LayoutSettings.MODERN_UI_UPPERCASE_VIEW_HEADERS]: {
 				'type': 'boolean',
 				'default': false,

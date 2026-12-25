@@ -37,6 +37,7 @@ import { setupTerminalCommands } from './terminalCommands.js';
 import { TerminalConfigurationService } from './terminalConfigurationService.js';
 import { TerminalEditor } from './terminalEditor.js';
 import { TerminalEditorInput } from './terminalEditorInput.js';
+import './terminalEditorIconStatus.js';
 import { TerminalInputSerializer } from './terminalEditorSerializer.js';
 import { TerminalEditorService } from './terminalEditorService.js';
 import { TerminalGroupService } from './terminalGroupService.js';

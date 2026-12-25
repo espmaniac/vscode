@@ -8,7 +8,8 @@ import { URI } from '../../../../base/common/uri.js';
 import { distinct, deepClone } from '../../../../base/common/objects.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { isObject, assertReturnsDefined } from '../../../../base/common/types.js';
-import { MutableDisposable } from '../../../../base/common/lifecycle.js';
+import { MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { $ } from '../../../../base/browser/dom.js';
 import { ICodeEditor } from '../../../../editor/browser/editorBrowser.js';
 import { IEditorOpenContext, IEditorPaneSelection, EditorPaneSelectionCompareResult, EditorPaneSelectionChangeReason, IEditorPaneWithSelection, IEditorPaneSelectionChangeEvent, IEditorPaneScrollPosition, IEditorPaneWithScrolling } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
@@ -29,6 +30,7 @@ import { IEditorOptions, ITextEditorOptions, TextEditorSelectionRevealType, Text
 import { ICursorPositionChangedEvent } from '../../../../editor/common/cursorEvents.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IMarkdownString } from '../../../../base/common/htmlContent.js';
+import { KEYBINDING_CONTEXT_ATTR } from '../../../../platform/contextkey/browser/contextKeyService.js';
 
 export interface IEditorConfiguration {
 	editor: object;
@@ -181,6 +183,43 @@ export abstract class AbstractTextEditor<T extends IEditorViewState> extends Abs
 		// Listeners
 		this.registerCodeEditorListeners();
 	}
+
+	//#region Overflow Widgets
+
+	private overflowWidgets: HTMLElement | undefined;
+
+	/**
+	 * The options of the editor control for its widgets that can leave it, such as suggestions. In a window on a canvas,
+	 * which may show scaled and cut off by the edge of the canvas, they go to the workbench instead of the editor.
+	 */
+	protected createOverflowWidgets(): { overflowWidgetsDomNode?: HTMLElement } {
+		if (!this.editorGroupService.getPart(this.group).opensEditorsInOwnGroup) {
+			return {};
+		}
+
+		const overflowWidgetsDomNode = this.overflowWidgets = $('.editor-overflow-widgets.monaco-editor');
+		this._register(toDisposable(() => overflowWidgetsDomNode.remove()));
+
+		return { overflowWidgetsDomNode };
+	}
+
+	/**
+	 * Called as the editor is laid out: it may not be in the workbench yet when it is created.
+	 */
+	protected attachOverflowWidgets(): void {
+		if (!this.overflowWidgets || this.overflowWidgets.parentElement) {
+			return;
+		}
+
+		// Keys pressed in the widgets are for the editor
+		const keybindingContext = this.getMainControl()?.getContainerDomNode().getAttribute(KEYBINDING_CONTEXT_ATTR);
+		if (keybindingContext) {
+			this.overflowWidgets.setAttribute(KEYBINDING_CONTEXT_ATTR, keybindingContext);
+		}
+		this.editorContainer?.closest('.monaco-workbench')?.appendChild(this.overflowWidgets);
+	}
+
+	//#endregion
 
 	private registerCodeEditorListeners(): void {
 		const mainControl = this.getMainControl();

@@ -4,11 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
-import { EditorActivation, resolveModalEditorOptions } from '../../../../platform/editor/common/editor.js';
+import { EditorActivation, IEditorOptions, resolveModalEditorOptions } from '../../../../platform/editor/common/editor.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { EditorInputWithOptions, isEditorInputWithOptions, IUntypedEditorInput, isEditorInput, EditorInputCapabilities } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
-import { IEditorGroup, GroupsOrder, preferredSideBySideGroupDirection, IEditorGroupsService, IModalEditorPart, IEditorGroupsContainer, getWindowMainPart } from './editorGroupsService.js';
+import { GroupDirection, IEditorGroup, GroupsOrder, preferredSideBySideGroupDirection, IEditorGroupsService, IEditorPart, IModalEditorPart, IEditorGroupsContainer, getWindowMainPart } from './editorGroupsService.js';
 import { AUX_WINDOW_GROUP, AUX_WINDOW_GROUP_TYPE, MODAL_GROUP, MODAL_GROUP_TYPE, PreferredGroup, SIDE_GROUP, USE_MODAL_EDITOR_SETTING, UseModalEditorMode } from './editorService.js';
 
 type FindGroupResult = Promise<[IEditorGroup, EditorActivation | undefined]> | [IEditorGroup, EditorActivation | undefined];
@@ -157,8 +157,9 @@ function doFindGroup(input: EditorInputWithOptions | IUntypedEditorInput, prefer
 		const activeGroup = groupsContainer.activeGroup;
 		const sourceGroup = handOffFromSelfTitledEditorFor(editor, activeGroup, editorGroupService);
 		const sourceContainer = sourceGroup === activeGroup ? groupsContainer : editorGroupService.getPart(sourceGroup);
+		const sourcePart = editorGroupService.getPart(sourceGroup);
 
-		let candidateGroup = sourceContainer.findGroup({ direction }, sourceGroup);
+		let candidateGroup = sourcePart.opensEditorsInOwnGroup ? findOwnGroup(editor, options, sourceGroup, sourcePart, direction, true) : sourceContainer.findGroup({ direction }, sourceGroup);
 		if (!candidateGroup || isGroupLockedForEditor(candidateGroup, editor) || handOffFromSelfTitledEditorFor(editor, candidateGroup, editorGroupService) !== candidateGroup) {
 			// Create new group either when the candidate group
 			// is locked, hands the editor off or was not found
@@ -200,7 +201,7 @@ function doFindGroup(input: EditorInputWithOptions | IUntypedEditorInput, prefer
 		// We also try to reveal an editor if it has the `ForceReveal` or `Singleton`
 		// capability which indicates that editor prefers to be revealed.
 		if (!group) {
-			if (options?.revealIfOpened || configurationService.getValue<boolean>('workbench.editor.revealIfOpen') || (isEditorInput(editor) && (editor.hasCapability(EditorInputCapabilities.ForceReveal) || editor.hasCapability(EditorInputCapabilities.Singleton)))) {
+			if (options?.revealIfOpened || editorGroupService.getPart(groupsContainer.activeGroup).opensEditorsInOwnGroup || configurationService.getValue<boolean>('workbench.editor.revealIfOpen') || (isEditorInput(editor) && (editor.hasCapability(EditorInputCapabilities.ForceReveal) || editor.hasCapability(EditorInputCapabilities.Singleton)))) {
 				let groupWithInputActive: IEditorGroup | undefined = undefined;
 				let groupWithInputOpened: IEditorGroup | undefined = undefined;
 
@@ -261,13 +262,32 @@ function doFindGroup(input: EditorInputWithOptions | IUntypedEditorInput, prefer
 			}
 		}
 
-		// Non-locked group: take as is
+		// Non-locked group: take as is, unless editors open in a group of their own
 		else {
-			group = candidateGroup;
+			const candidatePart = editorGroupService.getPart(candidateGroup);
+			group = candidatePart.opensEditorsInOwnGroup ? findOwnGroup(editor, options, candidateGroup, candidatePart, preferredSideBySideGroupDirection(configurationService), false) : candidateGroup;
 		}
 	}
 
 	return group;
+}
+
+/**
+ * The group for an editor in a part where editors open in a group of their own: the one that has the editor, an empty one,
+ * or for a preview, the one that has the current preview. Otherwise a new one next to `source`. What opens to the side
+ * of `source` shows there also when `source` has it.
+ */
+function findOwnGroup(editor: EditorInput | IUntypedEditorInput, options: IEditorOptions | undefined, source: IEditorGroup, part: IEditorPart, direction: GroupDirection, toSide: boolean): IEditorGroup {
+	const groups = [source, ...part.getGroups(GroupsOrder.MOST_RECENTLY_ACTIVE)];
+	const free = groups.find(group => isOpened(group, editor) && !(toSide && group === source)) ?? groups.find(group => group.isEmpty);
+	if (free) {
+		return free;
+	}
+
+	const opensAsPreview = part.partOptions.enablePreview && !options?.pinned && !options?.sticky && !(isEditorInput(editor) && editor.isDirty());
+	const preview = opensAsPreview ? groups.find(group => !group.isLocked && group.editors.some(candidate => !group.isPinned(candidate))) : undefined;
+
+	return preview ?? part.addOwnGroup?.(source, direction) ?? part.addGroup(source, direction);
 }
 
 /**
