@@ -769,6 +769,12 @@ importers:
         specifier: 24.x
         version: 24.12.4
 
+  extensions/connected-computer:
+    devDependencies:
+      vscode-languageclient:
+        specifier: ^11.0.0
+        version: 11.0.0
+
   extensions/copilot:
     dependencies:
       '@anthropic-ai/sdk':

@@ -5,17 +5,18 @@
 
 // node site/check.ts: opens the site as one that is published, at a public https address, and connects it to this computer
 
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 import { chromium, type Page } from 'playwright-core';
-import { DATA } from './paths.ts';
+import { DATA, SITE } from './paths.ts';
 import { serveSite } from './serve.ts';
 import { startServer } from './server.ts';
 
 const SITE_PORT = 8443;
 const SERVER_PORT = 8010;
+const QUICK_PORT = 8011;
 const HOST = 'someone.github.io';
 const site = `https://${HOST}:${SITE_PORT}/editor/`;
 
@@ -69,6 +70,41 @@ async function runCommand(page: Page, name: string): Promise<void> {
 	await page.waitForTimeout(1500);
 	await page.keyboard.press('Enter');
 	await page.waitForTimeout(1500);
+}
+
+/** Whether a command in the terminal makes a file, which the explorer shows. */
+async function usesTerminal(page: Page, folder: string): Promise<boolean> {
+	await page.keyboard.press('Control+`');
+	await page.waitForTimeout(9000);
+	const made = join(folder, 'made.txt');
+	for (let i = 0; i < 4 && !existsSync(made); i++) { // the shell of a slow computer may not be there yet
+		await page.keyboard.type('echo from-$((40+2)) > made.txt');
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(8000);
+	}
+	const row = page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' });
+	await row.waitFor({ timeout: 10000 }).catch(() => { /* it is not shown */ });
+	const text = existsSync(made) ? readFileSync(made, 'latin1').replace(/[^\x21-\x7e]/g, '') : ''; // PowerShell writes UTF-16
+	return text === 'from-42' && await row.count() === 1;
+}
+
+/** Starts `connect.py` as the command of the site does, and returns its link. */
+function startQuickServer(folder: string): Promise<string> {
+	const server = spawn(process.platform === 'win32' ? 'python' : 'python3', ['-', site], { cwd: folder, env: { ...process.env, SERVER_PORT: String(QUICK_PORT) }, stdio: ['pipe', 'pipe', 'inherit'] });
+	process.on('exit', () => server.kill());
+	server.stdin.end(readFileSync(join(SITE, 'connect.py')));
+	return new Promise((resolve, reject) => {
+		let printed = '';
+		server.stdout.on('data', data => {
+			printed += data;
+			const quickLink = /https:\S+#connect=\S+/.exec(printed)?.[0];
+			if (quickLink) {
+				resolve(quickLink);
+			}
+		});
+		server.once('exit', code => reject(new Error(`connect.py stopped with code ${code}`)));
+		server.once('error', reject);
+	});
 }
 
 async function openNewFile(page: Page, language: string): Promise<void> {
@@ -172,17 +208,7 @@ try {
 	await page.waitForTimeout(3000);
 	ok('it shows the files of the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'hello.txt' }).count() === 1);
 
-	await page.keyboard.press('Control+`');
-	await page.waitForTimeout(9000);
-	const made = join(data, 'folder/made.txt');
-	for (let i = 0; i < 4 && !existsSync(made); i++) { // the shell of a slow computer may not be there yet
-		await page.keyboard.type('echo from-$((40+2)) > made.txt');
-		await page.keyboard.press('Enter');
-		await page.waitForTimeout(8000);
-	}
-	await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).waitFor({ timeout: 10000 }).catch(() => { /* fails below */ });
-	const text = existsSync(made) ? readFileSync(made, 'latin1').replace(/[^\x21-\x7e]/g, '') : 'nothing'; // PowerShell writes UTF-16
-	ok('its terminal runs on the computer', text === 'from-42' && await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1, text);
+	ok('its terminal runs on the computer', await usesTerminal(page, join(data, 'folder')));
 	await page.context().close();
 
 	ok('the key is easy to read', /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){3}$/.test(token) && address === `127.0.0.1:${SERVER_PORT}`, `${address} ${token.length}`);
@@ -202,6 +228,19 @@ try {
 	ok('it tells that a key is wrong', /key/.test(wrong.problem), JSON.stringify(wrong));
 	const other = await connectByHand('http://192.0.2.1:8000', token);
 	ok('it tells that another computer needs https', /https/.test(other.problem), JSON.stringify(other));
+
+	// The server that needs only Python
+	const quickFolder = join(data, 'quick');
+	mkdirSync(quickFolder);
+	writeFileSync(join(quickFolder, 'hello.py'), 'import os\n');
+	const quick = await startQuickServer(quickFolder);
+	page = await open(quick, true);
+	await waitForAnswer(page);
+	ok('it opens the folder that the quick server was started in', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'hello.py' }).count() === 1, await getProblem(page));
+	ok('whose terminal runs on the computer', await usesTerminal(page, quickFolder));
+	await page.context().close();
+	const wrongQuick = await connectByHand(`127.0.0.1:${QUICK_PORT}`, 'wrong');
+	ok('and which does not take a wrong key', /key/.test(wrongQuick.problem), JSON.stringify(wrongQuick));
 
 	page = await browser.newPage();
 	await page.goto(`http://127.0.0.1:${SERVER_PORT}/version`);

@@ -1,0 +1,19 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"rootDir": "./src",
+		"outDir": "./out",
+		"lib": [
+			"ES2024",
+			"webworker"
+		],
+		"module": "Node16",
+		"types": []
+	},
+	"include": [
+		"src/**/*",
+		"../../src/vscode-dts/vscode.d.ts",
+		"../../src/vscode-dts/vscode.proposed.fileSearchProvider.d.ts",
+		"../../src/vscode-dts/vscode.proposed.textSearchProvider.d.ts"
+	]
+}

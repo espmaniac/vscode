@@ -111,7 +111,12 @@ export class TerminalViewPane extends ViewPane {
 		}));
 		this._dropdownMenu = this._register(this._menuService.createMenu(MenuId.TerminalNewDropdownContext, this._contextKeyService));
 		this._singleTabMenu = this._register(this._menuService.createMenu(MenuId.TerminalTabContext, this._contextKeyService));
-		this._register(this._terminalProfileService.onDidChangeAvailableProfiles(profiles => this._updateTabActionBar(profiles)));
+		this._register(this._terminalProfileService.onDidChangeAvailableProfiles(profiles => {
+			this._updateTabActionBar(profiles);
+			if (!this._terminalService.isProcessSupportRegistered) {
+				this._initializeTerminal(false); // an extension may have the default terminal now
+			}
+		}));
 		this._viewShowing = TerminalContextKeys.viewShowing.bindTo(this._contextKeyService);
 		this._register(this.onDidChangeBodyVisibility(e => {
 			if (e) {
@@ -141,8 +146,12 @@ export class TerminalViewPane extends ViewPane {
 		return (decorationsEnabled === 'both' || decorationsEnabled === 'gutter') && this._configurationService.getValue(TerminalSettingId.ShellIntegrationEnabled);
 	}
 
-	private _initializeTerminal(checkRestoredTerminals: boolean) {
-		if (this.isBodyVisible() && this._terminalService.isProcessSupportRegistered && this._terminalService.connectionState === TerminalConnectionState.Connected) {
+	private async _initializeTerminal(checkRestoredTerminals: boolean): Promise<void> {
+		// Without processes, as in a browser, there is nothing to connect to, but an extension may have the default terminal
+		const isReady = this._terminalService.isProcessSupportRegistered
+			? this._terminalService.connectionState === TerminalConnectionState.Connected
+			: !!await this._terminalProfileService.getContributedDefaultProfile({});
+		if (this.isBodyVisible() && isReady) {
 			const wasInitialized = this._isInitialized;
 			this._isInitialized = true;
 

@@ -359,6 +359,7 @@ const nativeExtensions = [
 ];
 
 const excludedExtensions = [
+	'connected-computer', // a part of the site, see `site/make.ts`
 	'copilot',
 	'vscode-api-tests',
 	'vscode-colorize-tests',

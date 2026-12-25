@@ -35,6 +35,8 @@ interface IConnection {
 	readonly hostname: string;
 	readonly authority: string;
 	readonly token: string | undefined;
+	/** Whether the server is `connect.py`, which the extension `connected-computer` talks to, and not the one of the editor. */
+	readonly isLight?: boolean;
 }
 
 const STORAGE_KEY = 'site.connection';
@@ -169,10 +171,12 @@ function toPrintedKey(key: string): string | undefined {
 	return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(symbols) ? symbols.match(/.{4}/g)!.join('-') : undefined;
 }
 
+type Mutable<T> = { -readonly [P in keyof T]: T[P] };
+
 const getAddress = ({ secure, authority }: IConnection) => `${secure ? 'https' : 'http'}://${authority}`;
 
 /** Returns why the page cannot connect, or nothing if it can. */
-async function check(connection: IConnection): Promise<string | undefined> {
+async function check(connection: Mutable<IConnection>): Promise<string | undefined> {
 	if (!connection.secure && !isThisComputer(connection.hostname)) {
 		return 'A browser lets this page reach another computer only at an https address.';
 	}
@@ -187,7 +191,8 @@ async function check(connection: IConnection): Promise<string | undefined> {
 	}
 
 	const own = await getOwnVersion();
-	if (own && version && own !== version) {
+	connection.isLight = version.startsWith('light-');
+	if (own && version && own !== version && !connection.isLight) {
 		return `The server is another version (${version.slice(0, 8)}) than this page (${own.slice(0, 8)}).`;
 	}
 
@@ -241,8 +246,9 @@ async function showConnectDialog(connection: IConnection | undefined, error = ''
 		<form method="dialog">
 			<h2>Connect to Your Computer</h2>
 			<p>Work with its files, terminals and extensions.</p>
-			<h3>1. Install and start the server</h3>
-			<div class="systems" role="group" aria-label="System of your computer"><button type="button">Windows</button><button type="button">macOS</button><button type="button">Linux</button></div>
+			<h3>1. Start a server there</h3>
+			<div class="choice systems" role="group" aria-label="System of your computer"><button type="button">Windows</button><button type="button">macOS</button><button type="button">Linux</button></div>
+			<div class="choice servers" role="group" aria-label="Server"><button type="button">Quick</button><button type="button">Full</button></div>
 			<p class="where"></p>
 			<p class="command"><code></code><button type="button" class="secondary copy">Copy</button></p>
 			<h3>2. Enter the key that it prints</h3>
@@ -260,15 +266,28 @@ async function showConnectDialog(connection: IConnection | undefined, error = ''
 	});
 
 	const site = new URL('./', `${location.origin}${location.pathname}`).href;
-	const systems = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.systems button'));
-	const showCommand = (system: string) => {
-		systems.forEach(button => button.setAttribute('aria-pressed', String(button.textContent === system)));
-		dialog.querySelector('.where')!.textContent = `Run this in ${system === 'Windows' ? 'PowerShell' : 'a terminal'} on your computer. It installs the server only the first time.`;
-		code.textContent = isThisComputer(location.hostname) ? `node site/start.ts ${site}` : system === 'Windows' ? `irm ${site}connect.ps1 | iex` : `curl -fsSL ${site}connect.sh | sh`;
+	const chosen = { systems: /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'Linux', servers: 'Quick' };
+	const showCommand = () => {
+		for (const name of ['systems', 'servers'] as const) {
+			dialog.querySelectorAll(`.${name} button`).forEach(button => button.setAttribute('aria-pressed', String(button.textContent === chosen[name])));
+		}
+		const isWindows = chosen.systems === 'Windows';
+		const isQuick = chosen.servers === 'Quick';
+		dialog.querySelector('.where')!.textContent = `${isQuick
+			? 'Files, search, terminals and suggestions, at once. It needs Python 3.8 or newer, and installs nothing.'
+			: 'Also git, debugging and extensions that run on the computer. It installs a server of about 80 MB the first time.'} Run this in ${isWindows ? 'PowerShell' : 'a terminal'}, in the folder to open:`;
+		const [script, program] = isQuick ? ['connect.py', isWindows ? 'python -' : 'python3 -'] : isWindows ? ['connect.ps1', 'iex'] : ['connect.sh', 'sh'];
+		code.textContent = !isThisComputer(location.hostname) ? `${isWindows ? 'irm' : 'curl -fsSL'} ${site}${script} | ${program}`
+			: isQuick ? `python3 site/connect.py ${site}` : `node site/start.ts ${site}`; // of the repository
 		copy.textContent = 'Copy';
 	};
-	systems.forEach(button => button.addEventListener('click', () => showCommand(button.textContent!)));
-	showCommand(/Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'Linux');
+	for (const name of ['systems', 'servers'] as const) {
+		dialog.querySelectorAll(`.${name} button`).forEach(button => button.addEventListener('click', () => {
+			chosen[name] = button.textContent!;
+			showCommand();
+		}));
+	}
+	showCommand();
 	const [address, token] = dialog.querySelectorAll('input');
 	const message = dialog.querySelector('.error')!;
 	const submit = dialog.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -346,7 +365,8 @@ function createWebSocket(connection: IConnection, url: string): object {
 
 function createWorkspaceProvider(connection: IConnection | undefined): object {
 	const query = new URLSearchParams(location.search);
-	const toUri = (value: string) => connection && value.startsWith('/') ? URI.from({ scheme: 'vscode-remote', authority: connection.authority, path: value }) : URI.parse(value);
+	const isRemote = connection && !connection.isLight;
+	const toUri = (value: string) => isRemote && value.startsWith('/') ? URI.from({ scheme: 'vscode-remote', authority: connection.authority, path: value }) : URI.parse(value);
 	const folder = query.get('folder');
 	const file = query.get('workspace');
 	const payload = query.get('payload');
@@ -359,7 +379,7 @@ function createWorkspaceProvider(connection: IConnection | undefined): object {
 			const url = new URL(location.pathname, location.origin);
 			const uri = target?.folderUri ?? target?.workspaceUri;
 			if (uri) {
-				url.searchParams.set(target?.folderUri ? 'folder' : 'workspace', connection && uri.scheme === 'vscode-remote' ? uri.path : uri.toString());
+				url.searchParams.set(target?.folderUri ? 'folder' : 'workspace', isRemote && uri.scheme === 'vscode-remote' ? uri.path : uri.toString());
 			} else {
 				url.searchParams.set('ew', 'true');
 			}
@@ -392,8 +412,14 @@ if (connected) {
 	sessionStorage.setItem(STORAGE_KEY, JSON.stringify(connected));
 }
 
+if (connected?.isLight && !location.search) {
+	// The folder that `connect.py` was started in
+	const info = await (await fetch(`${getAddress(connected)}/info`, { headers: { Authorization: `Bearer ${connected.token}` } })).json();
+	history.replaceState(null, '', `?${new URLSearchParams({ folder: URI.from({ scheme: 'computer', authority: '', path: info.folder }).toString() })}`);
+}
+
 create(document.body, {
-	...(connected ? {
+	...(connected && !connected.isLight ? {
 		remoteAuthority: connected.authority,
 		connectionToken: connected.token,
 		webSocketFactory: { create: (url: string) => createWebSocket(connected, url) },
@@ -404,23 +430,33 @@ create(document.body, {
 			query: new URLSearchParams({ path: uri.path, ...(connected.token ? { tkn: connected.token } : undefined) }).toString()
 		})
 	} : undefined),
-	productConfiguration: { nameShort: 'VSCodesk', nameLong: 'VSCodesk' },
+	productConfiguration: {
+		nameShort: 'VSCodesk',
+		nameLong: 'VSCodesk',
+		extensionEnabledApiProposals: { 'vscode.connected-computer': ['fileSearchProvider', 'textSearchProvider'] }
+	},
+	additionalBuiltinExtensions: connected?.isLight ? [URI.parse(new URL('./extensions/connected-computer', location.href).href)] : [],
 	workspaceProvider: createWorkspaceProvider(connected),
 	windowIndicator: connected
 		? { label: `$(remote) ${isThisComputer(connected.hostname) ? 'This Computer' : connected.hostname}`, tooltip: `Connected to ${connected.authority}` }
 		: { label: '$(remote) Connect to Computer', tooltip: 'Work with the files and terminals of your computer', command: 'site.connect' },
 	commands: [
 		{ id: 'site.connect', label: 'Connect to Computer...', menu: [Menu.CommandPalette, Menu.StatusBarWindowIndicatorMenu], handler: () => showConnectDialog(connection) },
+		...(connected?.isLight ? [{ id: '_site.getComputer', handler: () => ({ address: getAddress(connected), key: connected.token }) }] : []),
 		...(connected ? [{ id: 'site.disconnect', label: 'Disconnect from Computer', menu: [Menu.CommandPalette, Menu.StatusBarWindowIndicatorMenu], handler: disconnect }] : [])
 	],
 	initialColorTheme: { themeType: 'dark' }, // until the theme is loaded
-	configurationDefaults: { 'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Dark 2026' } // the default on the desktop, which is a light one in browsers
+	configurationDefaults: {
+		'workbench.startupEditor': 'none',
+		'workbench.colorTheme': 'Dark 2026', // the default on the desktop, which is a light one in browsers
+		...(connected?.isLight ? Object.fromEntries(['linux', 'osx', 'windows'].map(system => [`terminal.integrated.defaultProfile.${system}`, 'Computer'])) : undefined)
+	}
 });
 
 if (problem) {
 	showConnectDialog(connection, problem);
 }
-if (!connected) { // the languages run on the computer otherwise
+if (!connected || connected.isLight) { // the languages run on the computer otherwise
 	getWorkbench().then(() => setTimeout(loadLanguages, 3000));
 }
 

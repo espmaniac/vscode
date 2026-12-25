@@ -21,6 +21,7 @@ export const workspaceMembers = [
 	'.vscode/extensions/vscode-pr-pinger',
 	'extensions',
 	'extensions/configuration-editing',
+	'extensions/connected-computer',
 	'extensions/copilot',
 	'extensions/copilot/chat-lib',
 	'extensions/css-language-features',

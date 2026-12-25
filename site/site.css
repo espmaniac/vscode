@@ -65,9 +65,9 @@ body:has(> .monaco-workbench) .site-loading { display: none; }
 .site-connect .error { color: var(--vscode-errorForeground, #c22); white-space: pre-line; }
 .site-connect .error:empty { display: none; }
 
-.site-connect .systems { display: flex; gap: 4px; margin: 6px 0 8px; }
-.site-connect .systems button { color: inherit; background: none; border: 1px solid var(--vscode-widget-border, #8886); }
-.site-connect .systems button[aria-pressed=true] { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, #0078d4); border-color: transparent; }
+.site-connect .choice { display: flex; gap: 4px; margin: 6px 0 8px; }
+.site-connect .choice button { color: inherit; background: none; border: 1px solid var(--vscode-widget-border, #8886); }
+.site-connect .choice button[aria-pressed=true] { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, #0078d4); border-color: transparent; }
 
 .site-connect .command { display: flex; align-items: center; gap: 8px; }
 .site-connect .command code { flex: 1; padding: 6px 8px; }

@@ -1884,7 +1884,9 @@ export async function createNewTerminal(c: ITerminalServicesCollection, accessor
 		c.service.setActiveInstance(instance);
 		await focusActiveTerminal(instance, c);
 	} else {
-		if (c.profileService.contributedProfiles.length > 0) {
+		if (await c.profileService.getContributedDefaultProfile({})) {
+			await c.service.createTerminal(!eventOrOptions || isMouseEvent(eventOrOptions) ? {} : eventOrOptions);
+		} else if (c.profileService.contributedProfiles.length > 0) {
 			commandService.executeCommand(TerminalCommandId.NewWithProfile);
 		} else {
 			commandService.executeCommand(TerminalCommandId.Toggle);
