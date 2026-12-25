@@ -11,6 +11,7 @@ import { FileWatcherManager } from './fileWatcherManager';
 import { Logger } from './logging';
 import { PathMapper, looksLikeNodeModules, mapUri } from './pathMapper';
 import { findArgument, hasArgument } from './util/args';
+import { BundledFiles } from './util/bundledFiles';
 import { URI } from 'vscode-uri';
 
 type TsModule = typeof ts;
@@ -49,6 +50,7 @@ function createServerHost(
 	pathMapper: PathMapper,
 	enabledExperimentalTypeAcquisition: boolean,
 	exit: () => void,
+	bundledFiles?: BundledFiles,
 ): ServerHostWithImport {
 	const currentDirectory = '/';
 	const fs = apiClient?.vscode.workspace.fileSystem;
@@ -125,6 +127,10 @@ function createServerHost(
 			logger.logVerbose('fs.readFile', { path });
 
 			if (!fs) {
+				if (bundledFiles?.decidesOn(path)) {
+					return bundledFiles.read(path);
+				}
+
 				const webPath = getWebPath(path);
 				if (webPath) {
 					const request = new XMLHttpRequest();
@@ -215,6 +221,10 @@ function createServerHost(
 			logger.logVerbose('fs.fileExists', { path });
 
 			if (!fs) {
+				if (bundledFiles?.decidesOn(path)) {
+					return bundledFiles.read(path) !== undefined;
+				}
+
 				const webPath = getWebPath(path);
 				if (!webPath) {
 					return false;
@@ -456,7 +466,9 @@ export async function createSys(
 		const sys = createServerHost(ts, logger, apiClient, args, watchManager, pathMapper, enabledExperimentalTypeAcquisition, onExit);
 		return { sys, fs };
 	} else {
-		return { sys: createServerHost(ts, logger, undefined, args, watchManager, pathMapper, false, onExit) };
+		const executingFilePath = findArgument(args, '--executingFilePath') || location + '';
+		const bundledFiles = await BundledFiles.load(new URL('bundledFiles.json', executingFilePath).href, logger);
+		return { sys: createServerHost(ts, logger, undefined, args, watchManager, pathMapper, false, onExit, bundledFiles) };
 	}
 }
 

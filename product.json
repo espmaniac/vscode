@@ -37,6 +37,36 @@
 	"urlProtocol": "code-oss",
 	"agentsTelemetryAppName": "agents",
 	"webviewContentExternalBaseUrlTemplate": "https://{{uuid}}.vscode-cdn.net/insider/ef65ac1ba57f57f2a3961bfe94aa20481caca4c6/out/vs/workbench/contrib/webview/browser/pre/",
+	"extensionsGallery": {
+		"serviceUrl": "https://open-vsx.org/vscode/gallery",
+		"itemUrl": "https://open-vsx.org/vscode/item",
+		"resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+		"extensionUrlTemplate": "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+		"controlUrl": "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json",
+		"nlsBaseUrl": "",
+		"hasVerifiableSignatures": false
+	},
+	"linkProtectionTrustedDomains": [
+		"https://open-vsx.org"
+	],
+	"extensionEnabledApiProposals": {
+		"ms-python.python": ["contribEditorContentMenu", "quickPickSortByLabel", "testObserver", "quickPickItemTooltip", "terminalDataWriteEvent", "terminalExecuteCommandEvent", "codeActionAI", "notebookReplDocument", "notebookVariableProvider"],
+		"ms-python.debugpy": ["portsAttributes", "debugVisualization", "contribViewsWelcome"],
+		"ms-python.vscode-python-envs": ["terminalShellEnv", "terminalDataWriteEvent", "taskExecutionTerminal"],
+		"ms-toolsai.jupyter": ["notebookDeprecated", "notebookMessaging", "notebookMime", "contribNotebookStaticPreloads", "portsAttributes", "quickPickSortByLabel", "notebookKernelSource", "interactiveWindow", "quickPickItemTooltip", "notebookExecution", "notebookCellExecution", "notebookVariableProvider", "notebookReplDocument"]
+	},
+	"extensionRecommendations": {
+		"llvm-vs-code-extensions.vscode-clangd": { "onFileOpen": [{ "languages": ["c", "cpp", "objective-c", "objective-cpp"], "important": true }] },
+		"ms-python.python": { "onFileOpen": [{ "languages": ["python"], "important": true }] },
+		"detachhead.basedpyright": { "onFileOpen": [{ "languages": ["python"], "whenInstalled": ["ms-python.python"] }] },
+		"golang.Go": { "onFileOpen": [{ "languages": ["go"], "important": true }] },
+		"rust-lang.rust-analyzer": { "onFileOpen": [{ "languages": ["rust"], "important": true }] },
+		"redhat.java": { "onFileOpen": [{ "languages": ["java"], "important": true }] },
+		"muhammad-sammy.csharp": { "onFileOpen": [{ "languages": ["csharp"], "important": true }] },
+		"bmewburn.vscode-intelephense-client": { "onFileOpen": [{ "languages": ["php"], "important": true }] },
+		"Shopify.ruby-lsp": { "onFileOpen": [{ "languages": ["ruby"], "important": true }] },
+		"sumneko.lua": { "onFileOpen": [{ "languages": ["lua"], "important": true }] }
+	},
 	"builtInExtensions": [
 		{
 			"name": "ms-vscode.js-debug-companion",

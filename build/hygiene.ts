@@ -93,8 +93,9 @@ export function hygiene(some: NodeJS.ReadableStream | string[] | undefined, runO
 	const productJson = through(function (file: VinylFile) {
 		const product = JSON.parse(file.contents!.toString('utf8'));
 
-		if (product.extensionsGallery) {
-			console.error(`product.json: Contains 'extensionsGallery'`);
+		// The Marketplace is only for the products of Microsoft. This fork has Open VSX
+		if (product.extensionsGallery && !product.extensionsGallery.serviceUrl?.startsWith('https://open-vsx.org/')) {
+			console.error(`product.json: Contains 'extensionsGallery' that is not Open VSX`);
 			errorCount++;
 		}
 

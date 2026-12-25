@@ -130,7 +130,12 @@
         "language": "cpp",
         "path": "./snippets/cpp.code-snippets"
       }
-    ]
+    ],
+    "configurationDefaults": {
+      "clangd.arguments": [
+        "--query-driver=${userHome}/.platformio/packages/*/bin/*"
+      ]
+    }
   },
   "repository": {
     "type": "git",
