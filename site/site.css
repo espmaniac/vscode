@@ -3,6 +3,31 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/* Until the editor is there, which has the colors of its theme */
+.site-loading {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	padding: 16px;
+	color: #3b3b3b;
+	background: #fff;
+	font: 13px/1.5 system-ui, sans-serif;
+	text-align: center;
+}
+
+.site-loading h1 { margin: 0; font-size: 26px; font-weight: 600; }
+.site-loading p { margin: 0; max-width: 420px; }
+.site-loading progress { width: min(280px, 80vw); height: 6px; accent-color: #0078d4; }
+body:has(> .monaco-workbench) .site-loading { display: none; }
+
+@media (prefers-color-scheme: dark) {
+	.site-loading { color: #ccc; background: #1f1f1f; }
+}
+
 .site-connect {
 	box-sizing: border-box;
 	width: min(480px, calc(100vw - 32px));

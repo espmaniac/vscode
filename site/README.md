@@ -35,7 +35,7 @@ node site/pack.ts                         # the server without the chat, in .bui
 node site/make.ts                         # the site, with the servers that are packed
 ```
 
-Upload `.build/site`. To work with a computer, choose **Connect to Computer** in the status bar of the site, and run the command that it shows there:
+Upload `.build/site`. With `SERVERS_URL=https://...`, `node site/make.ts` leaves the servers out and lets `connect.sh` download them from that address, such as the one of a release on GitHub, which is faster than GitHub Pages. To work with a computer, choose **Connect to Computer** in the status bar of the site, and run the command that it shows there:
 
 ```sh
 curl -fsSL https://name.github.io/editor/connect.sh | sh -s https://name.github.io/editor/

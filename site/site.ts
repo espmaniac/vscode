@@ -37,11 +37,40 @@ interface IConnection {
 	readonly token: string | undefined;
 }
 
-const { create, Emitter, Menu, URI }: IEditor = await import(new URL('./out/vs/workbench/workbench.web.main.internal.js', location.href).href);
-
 const STORAGE_KEY = 'site.connection';
 const DEFAULT_ADDRESS = '127.0.0.1:8000';
 const WRONG_KEY = 'The server does not take this key. It may have another one since it was started again.';
+
+//#region Loading
+
+const status = document.querySelector('.site-loading [role=status]')!;
+
+/** Adds an element that loads something, and waits for that. */
+function loadElement(element: HTMLElement): Promise<void> {
+	return new Promise((resolve, reject) => {
+		element.addEventListener('load', () => resolve());
+		element.addEventListener('error', () => reject(new Error('Not loaded')));
+		document.head.append(element);
+	});
+}
+
+async function loadEditor(): Promise<IEditor> {
+	try {
+		await Promise.all([
+			loadElement(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: './out/vs/workbench/workbench.web.main.internal.css' })),
+			loadElement(Object.assign(document.createElement('script'), { src: './out/nls.messages.js' }))
+		]);
+		return await import(new URL('./out/vs/workbench/workbench.web.main.internal.js', location.href).href); // it loads since the page is there
+	} catch (error) {
+		document.querySelector('.site-loading progress')!.remove();
+		status.textContent = 'The editor did not load. Check the connection to the internet, then reload the page.';
+		throw error;
+	}
+}
+
+const { create, Emitter, Menu, URI } = await loadEditor();
+
+//#endregion
 
 //#region Connection
 
@@ -275,7 +304,17 @@ function createWorkspaceProvider(connection: IConnection | undefined): object {
 	};
 }
 
+// The link of the server, in a tab that has the site open already
+addEventListener('hashchange', () => {
+	if (parseLink(location.hash)) {
+		location.reload();
+	}
+});
+
 const connection = readConnection();
+if (connection) {
+	status.textContent = `Connecting to ${isThisComputer(connection.hostname) ? 'this computer' : connection.hostname}. Allow it if the browser asks.`;
+}
 const problem = connection && await check(connection);
 const connected = connection && !problem ? connection : undefined;
 if (connected) {
