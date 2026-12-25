@@ -19,6 +19,7 @@ main() {
 	site="${1:-}"
 	[ -n "$site" ] || fail 'Pass the address of the site: curl -fsSL <site>/connect.sh | sh -s <site>'
 	site="${site%/}"
+	servers="$site/servers" # `SERVERS_URL=... node site/make.ts` puts another address here
 
 	case "$(uname -s)-$(uname -m)" in
 		Darwin-arm64) target=darwin-arm64 ;;
@@ -40,7 +41,7 @@ main() {
 		trap 'exit 130' INT TERM
 
 		echo "Downloading the server to $home..."
-		curl -fL --progress-bar -o "$download/server.tar.gz" "$site/servers/$target.tar.gz" || fail 'The download failed.'
+		curl -fL --progress-bar -o "$download/server.tar.gz" "$servers/$target.tar.gz" || fail 'The download failed.'
 		mkdir "$download/server"
 		tar -xzf "$download/server.tar.gz" -C "$download/server"
 		[ -x "$download/server/node" ] || fail 'The download is not complete.'

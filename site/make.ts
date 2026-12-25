@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 // node site/make.ts: puts the static site together from the build of `pnpm run gulp vscode-web`
+// SERVERS_URL=https://... node site/make.ts: the packed servers are at that address, and not beside the site
 
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { stripTypeScriptTypes } from 'module';
@@ -23,9 +24,19 @@ for (const file of ['index.html', 'site.css', 'connect.sh']) {
 for (const file of LICENSES) {
 	cpSync(file, join(SITE, basename(file)));
 }
-if (existsSync(PACKED_SERVERS)) {
+
+const servers = process.env.SERVERS_URL;
+if (servers) {
+	if (!/^https?:\/\/[\w.:\/-]+$/.test(servers)) { // it becomes a part of the script
+		console.error(`Not the address of the servers: ${servers}`);
+		process.exit(1);
+	}
+	const file = join(SITE, 'connect.sh');
+	writeFileSync(file, readFileSync(file, 'utf8').replace('servers="$site/servers"', () => `servers="${servers.replace(/\/$/, '')}"`));
+} else if (existsSync(PACKED_SERVERS)) {
 	cpSync(PACKED_SERVERS, join(SITE, 'servers'), { recursive: true });
 }
+
 writeFileSync(join(SITE, 'site.js'), stripTypeScriptTypes(readFileSync(join(import.meta.dirname, 'site.ts'), 'utf8')));
 writeFileSync(join(SITE, '.nojekyll'), ''); // GitHub Pages leaves out what starts with an underscore otherwise
 

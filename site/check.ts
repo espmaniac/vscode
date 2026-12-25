@@ -88,7 +88,11 @@ try {
 	ok('it tells why it cannot connect when the user does not allow it', /No answer/.test(await getProblem(page)), await getProblem(page));
 	await page.context().close();
 
-	page = await open(link, true);
+	page = await open(site, true);
+	const loadingText = await page.locator('.site-loading').textContent() ?? '';
+	await page.goto(link); // only what is after the hash changes
+	await page.waitForTimeout(9000);
+	ok('the page shows that it loads, until the editor is there', loadingText.includes('Loading') && !await page.locator('.site-loading').isVisible(), loadingText);
 	ok('the link connects it', /This Computer/.test(await getIndicator(page)), await getIndicator(page));
 	ok('the key does not stay in the address', !page.url().includes('tkn'), page.url());
 
