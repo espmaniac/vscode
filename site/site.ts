@@ -54,13 +54,63 @@ function loadElement(element: HTMLElement): Promise<void> {
 	});
 }
 
+/**
+ * Starts `worker.ts`, which keeps the files of the editor in the browser. The page also works without it, such as in a browser
+ * that keeps nothing.
+ */
+async function startWorker(): Promise<void> {
+	const version = await getOwnVersion();
+	if (!version || !navigator.serviceWorker) {
+		return;
+	}
+
+	const url = new URL(`./worker.js?version=${version}`, location.href).href;
+	const isInUse = () => navigator.serviceWorker.controller?.scriptURL === url;
+	if (isInUse()) {
+		return;
+	}
+
+	const inUse = new Promise<void>(resolve => navigator.serviceWorker.addEventListener('controllerchange', () => {
+		if (isInUse()) {
+			resolve();
+		}
+	}));
+	const { active } = await navigator.serviceWorker.register(url);
+	if (active?.scriptURL !== url) { // otherwise the user reloads the page without what the browser keeps
+		await inUse;
+	}
+}
+
+/** Loads what suggestions need, so that they are there when the user opens a file. */
+async function loadLanguages(): Promise<void> {
+	if (!navigator.serviceWorker?.controller) {
+		return; // nothing would keep it
+	}
+
+	const extensions = new URL('./extensions/', location.href);
+	for (const file of [
+		'typescript-language-features/dist/browser/extension.js',
+		'typescript-language-features/dist/browser/typescript/tsserver.web.js',
+		'typescript-language-features/dist/browser/typescript/bundledFiles.json',
+		'html-language-features/client/dist/browser/htmlClientMain.js',
+		'html-language-features/server/dist/browser/htmlServerMain.js',
+		'css-language-features/client/dist/browser/cssClientMain.js',
+		'css-language-features/server/dist/browser/cssServerMain.js',
+		'json-language-features/client/dist/browser/jsonClientMain.js',
+		'json-language-features/server/dist/browser/jsonServerMain.js'
+	]) {
+		await fetch(new URL(file, extensions), { priority: 'low' }).then(response => response.arrayBuffer()).catch(() => { /* it loads when it is needed */ });
+	}
+}
+
 async function loadEditor(): Promise<IEditor> {
 	try {
+		await Promise.race([startWorker(), new Promise(resolve => setTimeout(resolve, 5000))]).catch(error => console.warn('The browser does not keep the editor', error));
 		await Promise.all([
 			loadElement(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: './out/vs/workbench/workbench.web.main.internal.css' })),
 			loadElement(Object.assign(document.createElement('script'), { src: './out/nls.messages.js' }))
 		]);
-		return await import(new URL('./out/vs/workbench/workbench.web.main.internal.js', location.href).href); // it loads since the page is there
+		return await import(new URL('./out/vs/workbench/workbench.web.main.internal.js', location.href).href);
 	} catch (error) {
 		document.querySelector('.site-loading progress')!.remove();
 		status.textContent = 'The editor did not load. Check the connection to the internet, then reload the page.';
@@ -147,7 +197,7 @@ async function check(connection: IConnection): Promise<string | undefined> {
 }
 
 async function getOwnVersion(): Promise<string | undefined> {
-	const response = await fetch('./version.txt').catch(() => undefined);
+	const response = await fetch('./version.txt', { cache: 'no-cache' }).catch(() => undefined);
 	return response?.ok ? (await response.text()).trim() : undefined;
 }
 
@@ -369,6 +419,9 @@ create(document.body, {
 
 if (problem) {
 	showConnectDialog(connection, problem);
+}
+if (!connected) { // the languages run on the computer otherwise
+	getWorkbench().then(() => setTimeout(loadLanguages, 3000));
 }
 
 //#endregion

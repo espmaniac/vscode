@@ -56,7 +56,9 @@ if (servers) {
 	cpSync(PACKED_SERVERS, join(SITE, 'servers'), { recursive: true });
 }
 
-writeFileSync(join(SITE, 'site.js'), stripTypeScriptTypes(readFileSync(join(import.meta.dirname, 'site.ts'), 'utf8')));
+for (const script of ['site', 'worker']) {
+	writeFileSync(join(SITE, `${script}.js`), stripTypeScriptTypes(readFileSync(join(import.meta.dirname, `${script}.ts`), 'utf8')));
+}
 writeFileSync(join(SITE, '.nojekyll'), ''); // GitHub Pages leaves out what starts with an underscore otherwise
 
 // The server takes only a page of its own version: with this file the page can tell the user

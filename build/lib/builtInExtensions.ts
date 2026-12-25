@@ -89,14 +89,17 @@ function getExtensionDownloadStream(extension: IExtensionDefinition) {
 			return Readable.from([]);
 		}
 		input = ext.fromGithub(extension, { asset });
-	} else if (productjson.extensionsGallery?.serviceUrl) {
-		input = ext.fromMarketplace(productjson.extensionsGallery.serviceUrl, extension);
+	} else if (galleryServiceUrl) {
+		input = ext.fromMarketplace(galleryServiceUrl, extension);
 	} else {
 		input = ext.fromGithub(extension);
 	}
 
 	return input.pipe(rename(p => p.dirname = `${extension.name}/${p.dirname}`));
 }
+
+/** Where the built-in extensions come from, or nothing for their releases on GitHub. Open VSX does not have all of them. */
+const galleryServiceUrl = productjson.extensionsGallery?.serviceUrl?.startsWith('https://open-vsx.org/') ? undefined : productjson.extensionsGallery?.serviceUrl;
 
 function resolvePlatformSpecificAsset(extension: IExtensionDefinition): { assetName: string; sha256: string } | undefined {
 	const target = getCurrentExtensionTarget();
@@ -129,7 +132,6 @@ export function getExtensionStream(extension: IExtensionDefinition) {
 }
 
 function syncMarketplaceExtension(extension: IExtensionDefinition): Stream {
-	const galleryServiceUrl = productjson.extensionsGallery?.serviceUrl;
 	const source = ansiColors.blue(galleryServiceUrl ? '[marketplace]' : '[github]');
 	if (isUpToDate(extension)) {
 		log(source, `${extension.name}@${extension.version}`, ansiColors.green('✔︎'));

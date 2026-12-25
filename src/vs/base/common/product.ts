@@ -174,6 +174,8 @@ export interface IProductConfiguration {
 		readonly extensionUrlTemplate: string;
 		readonly resourceUrlTemplate: string;
 		readonly nlsBaseUrl: string;
+		/** Whether extensions have signatures that `vsce-sign` can verify. They have in the Marketplace, but not in Open VSX. Defaults to `true`. */
+		readonly hasVerifiableSignatures?: boolean;
 		readonly accessSKUs?: string[];
 		readonly accessScopes?: string[];
 	};

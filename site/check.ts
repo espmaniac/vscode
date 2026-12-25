@@ -36,7 +36,7 @@ const browser = await chromium.launch({
 	headless: true,
 	channel: process.env.CHROMIUM_PATH ? undefined : 'chromium',
 	executablePath: process.env.CHROMIUM_PATH,
-	args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`, `--ip-address-space-overrides=127.0.0.1:${SITE_PORT}=public`]
+	args: ['--ignore-certificate-errors', `--host-resolver-rules=MAP ${HOST} 127.0.0.1`, `--ip-address-space-overrides=127.0.0.1:${SITE_PORT}=public`]
 });
 
 let failed = 0;
@@ -61,6 +61,15 @@ async function open(address: string, allowed = false): Promise<Page> {
 
 const getIndicator = async (page: Page) => await page.locator('#status\\.host').textContent() ?? '';
 const getProblem = async (page: Page) => await page.locator('.site-connect .error').count() ? await page.locator('.site-connect .error').textContent() ?? '' : '';
+
+async function runCommand(page: Page, name: string): Promise<void> {
+	await page.keyboard.press('F1');
+	await page.waitForTimeout(1000);
+	await page.keyboard.type(name);
+	await page.waitForTimeout(1500);
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(1500);
+}
 
 /** Waits until the page is connected, or tells why it is not. */
 async function waitForAnswer(page: Page): Promise<void> {
@@ -95,6 +104,30 @@ try {
 	ok('it has its name', await page.title() === 'VSCodesk', await page.title());
 	ok('it is dark', await page.locator('.monaco-workbench.vs-dark').count() === 1);
 	ok('the site opens without a computer', /Connect to Computer/.test(await getIndicator(page)) && await page.locator('.canvas').count() === 1);
+	await page.context().close();
+
+	page = await open(site);
+	await runCommand(page, 'New Untitled Text File');
+	await runCommand(page, 'Change Language Mode');
+	await page.keyboard.type('TypeScript');
+	await page.waitForTimeout(1000);
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(5000);
+	await page.keyboard.type('const someone = { firstName: "a" };\nsomeone.');
+	const suggestion = page.locator('.suggest-widget.visible .monaco-list-row', { hasText: 'firstName' });
+	await suggestion.waitFor({ timeout: 60000 }).catch(() => { /* fails below */ });
+	ok('TypeScript has suggestions without a computer', await suggestion.count() === 1);
+
+	const again = await page.context().newPage();
+	const loaded: string[] = [];
+	again.on('response', response => {
+		if (!response.fromServiceWorker() && response.url().includes('/out/')) {
+			loaded.push(response.url());
+		}
+	});
+	await again.goto(site);
+	await again.waitForSelector('.monaco-workbench .part.editor', { timeout: 60000 });
+	ok('the browser keeps the editor for the next time', await again.evaluate(() => !!navigator.serviceWorker.controller) && loaded.length === 0, loaded.join(' '));
 	await page.context().close();
 
 	page = await open(link);

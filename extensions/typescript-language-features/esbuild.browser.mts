@@ -35,16 +35,19 @@ async function copyTypescriptLibFiles(outDir: string): Promise<void> {
 
 		await fs.promises.mkdir(destDir, { recursive: true });
 
-		// Copy .d.ts files
-		const libFiles = await fs.promises.readdir(typescriptLibDir);
+		// Copy .d.ts files and typesMap.json
+		const libFiles = (await fs.promises.readdir(typescriptLibDir)).filter(file => file.endsWith('.d.ts') || file === 'typesMap.json');
+		const bundledFiles: Record<string, string> = {};
 		for (const file of libFiles) {
-			if (file.endsWith('.d.ts')) {
-				await fs.promises.copyFile(path.join(typescriptLibDir, file), path.join(destDir, file));
+			await fs.promises.copyFile(path.join(typescriptLibDir, file), path.join(destDir, file));
+			if (/^(?:lib\b.*\.d\.ts|typesMap\.json)$/.test(file)) {
+				bundledFiles[file] = await fs.promises.readFile(path.join(typescriptLibDir, file), 'utf8');
 			}
 		}
 
-		// Copy typesMap.json
-		await fs.promises.copyFile(path.join(typescriptLibDir, 'typesMap.json'), path.join(destDir, 'typesMap.json'));
+		// The server reads files synchronously, one after the other, which takes minutes for the more than 100 lib files when
+		// each request takes a while. It loads them all at once from here.
+		await fs.promises.writeFile(path.join(destDir, 'bundledFiles.json'), JSON.stringify(bundledFiles));
 
 		// Copy language packs
 		for (const lang of languages) {
