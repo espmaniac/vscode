@@ -40,6 +40,8 @@ for (const file of LICENSES) {
 }
 
 const packed = join(PACKED_SERVERS, `${TARGET}.tar.gz`);
-execFileSync('tar', ['-czf', packed, '-C', staging, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } }); // no files with the attributes that macOS keeps
+// Git for Windows has a tar of its own, which does not take the paths of Windows
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32/tar.exe') : 'tar';
+execFileSync(tar, ['-czf', packed, '-C', staging, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } }); // no files with the attributes that macOS keeps
 rmSync(staging, { recursive: true });
 console.log(`${packed}, ${Math.round(statSync(packed).size / 1e6)} MB`);

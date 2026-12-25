@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -38,16 +38,20 @@ export async function startServer(site: string, port: number, data = join(DATA, 
 	const key = createKey();
 	const keyFile = join(data, `key-${port}`); // not an argument, which other users of the computer could read
 	writeFileSync(keyFile, key, { mode: 0o600 });
-	const server = spawn(SERVER, ['--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', keyFile, '--accept-server-license-terms', '--server-data-dir', data], {
-		detached: process.platform !== 'win32',
-		shell: process.platform === 'win32',
+	const isWindows = process.platform === 'win32';
+	const server = spawn(join(SERVER, isWindows ? 'node.exe' : 'node'), [join(SERVER, 'out/server-main.js'), '--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', keyFile, '--accept-server-license-terms', '--server-data-dir', data], {
+		detached: !isWindows, // a group of processes, which are stopped together
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
 	const stop = () => {
 		rmSync(keyFile, { force: true });
 		if (server.pid) {
 			try {
-				process.kill(process.platform === 'win32' ? server.pid : -server.pid);
+				if (isWindows) {
+					execFileSync('taskkill', ['/pid', String(server.pid), '/t', '/f'], { stdio: 'ignore' });
+				} else {
+					process.kill(-server.pid);
+				}
 			} catch { /* it is gone already */ }
 		}
 	};

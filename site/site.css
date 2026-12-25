@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/* Until the editor is there, which has the colors of its theme */
+/* Until the editor is there, in the colors of its default theme */
 .site-loading {
 	position: fixed;
 	inset: 0;
@@ -13,8 +13,9 @@
 	justify-content: center;
 	gap: 16px;
 	padding: 16px;
-	color: #3b3b3b;
-	background: #fff;
+	color: #ccc;
+	background: #121314;
+	color-scheme: dark;
 	font: 13px/1.5 system-ui, sans-serif;
 	text-align: center;
 }
@@ -23,10 +24,6 @@
 .site-loading p { margin: 0; max-width: 420px; }
 .site-loading progress { width: min(280px, 80vw); height: 6px; accent-color: #0078d4; }
 body:has(> .monaco-workbench) .site-loading { display: none; }
-
-@media (prefers-color-scheme: dark) {
-	.site-loading { color: #ccc; background: #1f1f1f; }
-}
 
 .site-connect {
 	box-sizing: border-box;
@@ -67,6 +64,11 @@ body:has(> .monaco-workbench) .site-loading { display: none; }
 .site-connect button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0078d4); outline-offset: 1px; }
 .site-connect .error { color: var(--vscode-errorForeground, #c22); white-space: pre-line; }
 .site-connect .error:empty { display: none; }
+
+.site-connect .systems { display: flex; gap: 4px; margin: 6px 0 8px; }
+.site-connect .systems button { color: inherit; background: none; border: 1px solid var(--vscode-widget-border, #8886); }
+.site-connect .systems button[aria-pressed=true] { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, #0078d4); border-color: transparent; }
+
 .site-connect .command { display: flex; align-items: center; gap: 8px; }
 .site-connect .command code { flex: 1; padding: 6px 8px; }
 .site-connect .buttons { display: flex; justify-content: flex-end; gap: 8px; }
@@ -84,4 +86,6 @@ body:has(> .monaco-workbench) .site-loading { display: none; }
 .site-connect button.secondary {
 	color: var(--vscode-button-secondaryForeground, inherit);
 	background: var(--vscode-button-secondaryBackground, #8883);
+	outline: 1px solid var(--vscode-widget-border, #8886);
+	outline-offset: -1px;
 }

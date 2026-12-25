@@ -4,7 +4,7 @@
 #  Licensed under the MIT License. See License.txt in the project root for license information.
 #---------------------------------------------------------------------------------------------
 
-# Connects the site of the editor to this computer: curl -fsSL <site>/connect.sh | sh -s <site>
+# Connects the site of the editor to this computer, on macOS and Linux: curl -fsSL <site>/connect.sh | sh
 # Downloads the server of the version that the site has, unless it is there already, and starts it.
 
 set -eu
@@ -19,13 +19,24 @@ main() {
 	site="${1:-}"
 	[ -n "$site" ] || fail 'Pass the address of the site: curl -fsSL <site>/connect.sh | sh -s <site>'
 	site="${site%/}"
-	servers="$site/servers" # `SERVERS_URL=... node site/make.ts` puts another address here
+	servers="$site/servers"
 
 	case "$(uname -s)-$(uname -m)" in
 		Darwin-arm64) target=darwin-arm64 ;;
+		Darwin-x86_64)
+			target=darwin-x64
+			if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+				target=darwin-arm64 # a terminal for Intel on Apple silicon
+			fi
+			;;
 		Linux-x86_64) target=linux-x64 ;;
-		*) fail "There is no server for this computer yet ($(uname -s) $(uname -m)): only for Macs with Apple silicon and for Linux on x64." ;;
+		Linux-aarch64 | Linux-arm64) target=linux-arm64 ;;
+		MINGW* | MSYS* | CYGWIN*) fail "On Windows, run this in PowerShell: irm $site/connect.ps1 | iex" ;;
+		*) fail "There is no server for this computer ($(uname -s) $(uname -m)): only for macOS, Linux and Windows, on x64 and ARM64." ;;
 	esac
+	if [ "${target%-*}" = linux ] && ldd /bin/sh 2>/dev/null | grep -q musl; then
+		fail 'There is no server for a Linux without glibc, such as Alpine.'
+	fi
 
 	version="$(curl -fsSL "$site/version.txt")" || fail "Cannot reach $site"
 	case "$version" in
