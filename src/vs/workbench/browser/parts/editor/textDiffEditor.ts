@@ -84,7 +84,7 @@ export class TextDiffEditor extends AbstractTextEditor<IDiffEditorViewState> imp
 	}
 
 	protected override createEditorControl(parent: HTMLElement, configuration: ICodeEditorOptions): void {
-		this.diffEditorControl = this._register(this.instantiationService.createInstance(DiffEditorWidget, parent, configuration, {}));
+		this.diffEditorControl = this._register(this.instantiationService.createInstance(DiffEditorWidget, parent, { ...configuration, ...this.createOverflowWidgets() }, {}));
 	}
 
 	protected updateEditorControlOptions(options: ICodeEditorOptions): void {
@@ -413,6 +413,7 @@ export class TextDiffEditor extends AbstractTextEditor<IDiffEditorViewState> imp
 	}
 
 	override layout(dimension: Dimension): void {
+		this.attachOverflowWidgets();
 		this.diffEditorControl?.layout(dimension);
 	}
 

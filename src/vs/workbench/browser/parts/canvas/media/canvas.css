@@ -1,0 +1,445 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Focus in a window outside of the viewport would have the browser scroll the canvas, and what it is in, to show it:
+ * the camera does that. Unlike a hidden overflow, a clipped one cannot be scrolled.
+ */
+.canvas,
+.canvas-ancestor {
+	overflow: clip !important;
+}
+
+/* Has the canvas, over its place in the grid with what is docked beside it */
+.editor-canvas {
+	position: relative;
+	width: 100%;
+	height: 100%;
+}
+
+.canvas.hidden {
+	display: none;
+}
+
+.canvas {
+	position: absolute;
+	/* The order of the windows is their own business */
+	isolation: isolate;
+	touch-action: none;
+}
+
+.canvas-dots {
+	position: absolute;
+	inset: 0;
+	background-image: radial-gradient(circle, color-mix(in srgb, var(--vscode-foreground) 17%, transparent) 1px, transparent 1.5px);
+	cursor: grab;
+}
+
+.canvas-world {
+	position: absolute;
+	/* However many windows were raised, the map stays above them */
+	z-index: 0;
+	width: 0;
+	height: 0;
+	transform-origin: 0 0;
+}
+
+/* While it moves, the world is a layer of its own, which the compositor only has to place */
+.canvas.moving > .canvas-world {
+	will-change: transform;
+}
+
+.canvas-window {
+	position: absolute;
+	box-sizing: border-box;
+	border: 1px solid var(--vscode-editorGroup-border, var(--vscode-widget-border));
+	border-radius: var(--vscode-cornerRadius-large);
+	background: var(--vscode-editor-background);
+	box-shadow: var(--vscode-shadow-md);
+}
+
+.canvas-window > .editor-group-container {
+	width: 100%;
+	height: 100%;
+	border-radius: inherit;
+	overflow: hidden;
+}
+
+.canvas-window:focus-within {
+	border-color: var(--vscode-focusBorder);
+}
+
+/* Always there to move the window by, however many tabs it has */
+.canvas-window > .canvas-window-grip.codicon {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 18;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 35px;
+	color: var(--vscode-descriptionForeground);
+	opacity: 0.5;
+	cursor: grab;
+}
+
+.canvas-window-grip.codicon:hover {
+	opacity: 1;
+}
+
+.canvas-window:not(.backdrop) > .editor-group-container > .title {
+	padding-left: 20px;
+}
+
+/* A window dropped on the title of another becomes a tab there */
+.canvas-window.joining {
+	/* Only its tab is left to see */
+	clip-path: inset(0 calc(100% - 150px) calc(100% - 36px) 20px round var(--vscode-cornerRadius-medium));
+}
+
+.canvas-window.join-target {
+	outline: 2px solid var(--vscode-focusBorder);
+}
+
+.canvas-window.lifted {
+	box-shadow: var(--vscode-shadow-xl);
+}
+
+/* An empty group fills the canvas, without a window */
+.canvas-window.backdrop {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.canvas.empty > .canvas-minimap,
+.canvas-window.backdrop > .canvas-window-shield,
+.canvas-window.backdrop > .canvas-window-grip,
+.canvas-window.backdrop > .canvas-window-resize-handle {
+	display: none;
+}
+
+.canvas.empty > .canvas-dots {
+	opacity: 0.4;
+}
+
+/* The corner stays as large for the pointer at every scale */
+.canvas-window-resize-handle {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	z-index: 20;
+	width: calc(18px / var(--canvas-scale, 1));
+	height: calc(18px / var(--canvas-scale, 1));
+	cursor: nwse-resize;
+}
+
+.canvas-window-resize-handle::after {
+	content: '';
+	position: absolute;
+	right: calc(4px / var(--canvas-scale, 1));
+	bottom: calc(4px / var(--canvas-scale, 1));
+	width: calc(7px / var(--canvas-scale, 1));
+	height: calc(7px / var(--canvas-scale, 1));
+	border-right: calc(1.5px / var(--canvas-scale, 1)) solid var(--vscode-descriptionForeground);
+	border-bottom: calc(1.5px / var(--canvas-scale, 1)) solid var(--vscode-descriptionForeground);
+	opacity: 0.6;
+}
+
+.canvas-window-resize-handle:hover::after {
+	border-color: var(--vscode-focusBorder);
+	opacity: 1;
+}
+
+/* A minimized window */
+.canvas-icon {
+	position: absolute;
+	transform-origin: 0 0;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 6px 4px 2px;
+	border: 1px solid var(--vscode-widget-border);
+	border-radius: var(--vscode-cornerRadius-large);
+	color: var(--vscode-foreground);
+	background: var(--vscode-editorWidget-background);
+	box-shadow: var(--vscode-shadow-sm);
+	cursor: default;
+	user-select: none;
+}
+
+.canvas-icon:hover {
+	box-shadow: var(--vscode-shadow-md);
+}
+
+.canvas-icon:focus {
+	outline: none;
+	border-color: var(--vscode-focusBorder);
+}
+
+.canvas-icon.lifted {
+	z-index: 1;
+	opacity: 0.8;
+}
+
+.canvas-icon-label,
+.canvas-icon-label > .monaco-icon-label,
+.canvas-icon-label .monaco-icon-label-container {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: 100%;
+	height: auto;
+	min-width: 0;
+}
+
+/* File icon themes draw their icons before the label: here above it, and large */
+.canvas-icon-label > .monaco-icon-label::before {
+	flex: none;
+	width: 48px !important;
+	height: 48px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	background-position: center !important;
+	background-size: 44px !important;
+	font-size: 44px !important;
+	line-height: 48px !important;
+	text-align: center;
+}
+
+.canvas-icon-label > .monaco-icon-label > .monaco-icon-label-iconpath,
+.canvas-icon-tool {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	margin: 0;
+	background-size: 40px;
+	background-position: center;
+}
+
+.canvas-icon-label > .monaco-icon-label > .codicon,
+.canvas-icon-tool.codicon {
+	width: 48px;
+	height: 48px;
+	font-size: 38px !important;
+	line-height: 48px;
+	text-align: center;
+}
+
+.canvas-icon-tool.image,
+.tool-window-icon.image {
+	background-color: currentColor;
+	mask-repeat: no-repeat;
+	mask-position: center;
+	mask-size: contain;
+}
+
+/* The name, in up to two lines */
+.canvas-icon-label .monaco-icon-name-container,
+.canvas-icon-name {
+	display: -webkit-box;
+	overflow: hidden;
+	width: 100%;
+	max-height: 30px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-size: 12px;
+	line-height: 15px;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.canvas-icon-label .monaco-icon-description-container {
+	display: none;
+}
+
+.canvas-icon-count:not(:empty) {
+	position: absolute;
+	top: 2px;
+	right: 10px;
+	box-sizing: border-box;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	color: var(--vscode-badge-foreground);
+	background: var(--vscode-badge-background);
+	font-size: 11px;
+	line-height: 18px;
+	text-align: center;
+}
+
+/* Unsaved changes, as on tabs */
+.canvas-icon.dirty::after,
+.canvas-icon.active-badge::after {
+	content: '';
+	position: absolute;
+	top: 6px;
+	left: 14px;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+}
+
+.canvas-icon.active-badge::after {
+	background: var(--vscode-activityBarBadge-background);
+}
+
+.canvas-icon-status {
+	display: none;
+	position: absolute;
+	top: 38px;
+	right: 18px;
+	width: 14px;
+	height: 14px;
+	box-sizing: border-box;
+	border: 2px solid var(--vscode-editor-background);
+	border-radius: 50%;
+}
+
+.canvas-icon-status.working,
+.canvas-icon-status.done,
+.canvas-icon-status.failed {
+	display: block;
+}
+
+.canvas-icon-status.working {
+	background: var(--vscode-progressBar-background);
+}
+
+.canvas-icon-status.done {
+	background: var(--vscode-terminalCommandDecoration-successBackground, var(--vscode-testing-iconPassed));
+}
+
+.canvas-icon-status.failed {
+	background: var(--vscode-terminalCommandDecoration-errorBackground, var(--vscode-testing-iconFailed));
+}
+
+/* While what takes the window beside the canvas shows */
+.canvas-window.docking {
+	opacity: 0.6;
+}
+
+/* Where a moved window lands on the grid */
+.canvas-landing {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	box-sizing: border-box;
+	border: calc(1px / var(--canvas-scale, 1)) dashed var(--vscode-focusBorder);
+	border-radius: var(--vscode-cornerRadius-large);
+	background: var(--vscode-editorGroup-dropBackground);
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.canvas-landing.visible {
+	visibility: visible;
+}
+
+.canvas.dropping .canvas-landing {
+	z-index: 2147483647;
+}
+
+.canvas-shield {
+	display: none;
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+}
+
+.canvas-shield.visible {
+	display: block;
+}
+
+.canvas-shield.panning {
+	cursor: grabbing;
+}
+
+.canvas-shield.resizing {
+	cursor: nwse-resize;
+}
+
+/* In the overview, a window can only be moved and picked */
+.canvas-window-shield {
+	display: none;
+	position: absolute;
+	inset: 0;
+	z-index: 19;
+	border-radius: inherit;
+}
+
+.canvas.overview .canvas-window-shield {
+	display: block;
+}
+
+.canvas-minimap {
+	position: absolute;
+	z-index: 1;
+	right: 12px;
+	bottom: 12px;
+	overflow: hidden;
+	border: 1px solid var(--vscode-widget-border);
+	border-radius: var(--vscode-cornerRadius-large);
+	background: var(--vscode-editorWidget-background);
+	box-shadow: var(--vscode-shadow-md);
+}
+
+.canvas-minimap-map {
+	display: block;
+	width: 180px;
+	height: 112px;
+}
+
+.canvas-minimap-controls {
+	display: flex;
+	align-items: center;
+	padding: 2px;
+	border-top: 1px solid var(--vscode-widget-border);
+}
+
+.canvas-minimap-gap {
+	flex: 1;
+}
+
+.canvas-minimap-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 3px;
+	border: none;
+	border-radius: var(--vscode-cornerRadius-small);
+	color: var(--vscode-foreground);
+	background: transparent;
+	cursor: pointer;
+}
+
+.canvas-minimap-button.canvas-minimap-zoom {
+	min-width: 42px;
+	font-family: inherit;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.canvas-minimap-button:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.canvas-minimap-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}

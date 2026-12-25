@@ -40,6 +40,8 @@ export const enum ViewContainerLocation {
 	Sidebar,
 	Panel,
 	AuxiliaryBar,
+	/** A window of its own on the canvas of the editors, where several view containers show at once. */
+	Canvas,
 }
 
 export function ViewContainerLocationToString(viewContainerLocation: ViewContainerLocation) {
@@ -47,6 +49,7 @@ export function ViewContainerLocationToString(viewContainerLocation: ViewContain
 		case ViewContainerLocation.Sidebar: return 'sidebar';
 		case ViewContainerLocation.Panel: return 'panel';
 		case ViewContainerLocation.AuxiliaryBar: return 'auxiliarybar';
+		case ViewContainerLocation.Canvas: return 'canvas';
 	}
 }
 

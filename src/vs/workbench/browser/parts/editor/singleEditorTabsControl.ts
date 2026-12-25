@@ -59,7 +59,8 @@ export class SingleEditorTabsControl extends EditorTabsControl {
 		this.editorLabel = this._register(this.instantiationService.createInstance(ResourceLabel, labelContainer, {})).element;
 		this._register(addDisposableListener(this.editorLabel.element, EventType.CLICK, e => this.onTitleLabelClick(e)));
 
-		if (!this.breadcrumbsInHeader) {
+		// The title of a window has the name of the editor once: breadcrumbs would repeat it
+		if (!this.breadcrumbsInHeader && !this.groupsView.opensEditorsInOwnGroup) {
 			this.breadcrumbsControlFactory = this._register(this.instantiationService.createInstance(BreadcrumbsControlFactory, labelContainer, this.groupView, {
 				showFileIcons: false,
 				showSymbolIcons: true,

@@ -68,7 +68,7 @@ export abstract class ResizableContentWidget extends Disposable implements ICont
 			return;
 		}
 		const editorBox = dom.getDomNodePagePosition(editorDomNode);
-		return editorBox.top + mouseBox.top - TOP_HEIGHT;
+		return editorBox.top + mouseBox.top * dom.getDomNodeScale(editorDomNode) - TOP_HEIGHT;
 	}
 
 	protected _availableVerticalSpaceBelow(position: IPosition): number | undefined {
@@ -79,7 +79,7 @@ export abstract class ResizableContentWidget extends Disposable implements ICont
 		}
 		const editorBox = dom.getDomNodePagePosition(editorDomNode);
 		const bodyBox = dom.getClientArea(editorDomNode.ownerDocument.body);
-		const mouseBottom = editorBox.top + mouseBox.top + mouseBox.height;
+		const mouseBottom = editorBox.top + (mouseBox.top + mouseBox.height) * dom.getDomNodeScale(editorDomNode);
 		return bodyBox.height - mouseBottom - BOTTOM_HEIGHT;
 	}
 

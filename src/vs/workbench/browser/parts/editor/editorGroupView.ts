@@ -1787,10 +1787,17 @@ export class EditorGroupView extends Themable implements IEditorGroupView {
 			const mostRecentlyActiveGroups = this.groupsView.getGroups(GroupsOrder.MOST_RECENTLY_ACTIVE);
 			const nextActiveGroup = mostRecentlyActiveGroups[1]; // [0] will be the current one, so take [1]
 			if (nextActiveGroup) {
-				if (restoreFocus) {
-					nextActiveGroup.focus();
+				const activateNextGroup = () => {
+					if (restoreFocus) {
+						nextActiveGroup.focus();
+					} else {
+						this.groupsView.activateGroup(nextActiveGroup, true);
+					}
+				};
+				if (this.groupsView.runWithoutReveal) {
+					this.groupsView.runWithoutReveal(activateNextGroup);
 				} else {
-					this.groupsView.activateGroup(nextActiveGroup, true);
+					activateNextGroup();
 				}
 			}
 		}

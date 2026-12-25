@@ -49,6 +49,22 @@ export interface IPaneCompositePartService {
 	getActivePaneComposite(viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined;
 
 	/**
+	 * Returns a pane composite while it shows: the active one of its part, or on the canvas, where several show at once, any
+	 * that has a window.
+	 */
+	getVisiblePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined;
+
+	/**
+	 * Hides a pane composite while it shows, with its part, or on the canvas, its window.
+	 */
+	hidePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): void;
+
+	/**
+	 * Brings the window of a pane composite on the canvas to the front, or hides it if it is there already.
+	 */
+	togglePaneCompositeWindow(id: string, focus: boolean): Promise<void>;
+
+	/**
 	 * Returns the viewlet by id.
 	 */
 	getPaneComposite(id: string, viewContainerLocation: ViewContainerLocation): PaneCompositeDescriptor | undefined;

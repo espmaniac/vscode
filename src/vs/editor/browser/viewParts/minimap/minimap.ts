@@ -1595,6 +1595,7 @@ class InnerMinimap extends Disposable {
 		// In `fit`/`fill` mode several editor positions share one slider position (inside a view zone,
 		// or near the end with a tall view zone), so put the editor back instead of mapping the slider back
 		const initialEditorScrollTop = this._model.getEditorScrollTop();
+		const scale = dom.getDomNodeScale(this._domNode.domNode);
 
 		this._slider.toggleClassName('active', true);
 
@@ -1612,7 +1613,7 @@ class InnerMinimap extends Disposable {
 				return;
 			}
 
-			const pointerDelta = posy - initialPosY;
+			const pointerDelta = (posy - initialPosY) / scale;
 			if (pointerDelta === 0) {
 				this._model.setEditorScrollTop(initialEditorScrollTop);
 				return;

@@ -94,6 +94,19 @@ export class AgenticPaneCompositePartService extends Disposable implements IPane
 		return this.getPartByLocation(viewContainerLocation).getActivePaneComposite();
 	}
 
+	getVisiblePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): IPaneComposite | undefined {
+		const active = this.getActivePaneComposite(viewContainerLocation);
+		return active?.getId() === id ? active : undefined;
+	}
+
+	hidePaneComposite(id: string, viewContainerLocation: ViewContainerLocation): void {
+		if (this.getVisiblePaneComposite(id, viewContainerLocation)) {
+			this.hideActivePaneComposite(viewContainerLocation);
+		}
+	}
+
+	async togglePaneCompositeWindow(): Promise<void> { /* there is no canvas */ }
+
 	getPaneComposite(id: string, viewContainerLocation: ViewContainerLocation): PaneCompositeDescriptor | undefined {
 		return this.getPartByLocation(viewContainerLocation).getPaneComposite(id);
 	}

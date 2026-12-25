@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { getComputedStyle, setParentFlowTo } from './dom.js';
+import { getComputedStyle, getDomNodeScale, setParentFlowTo } from './dom.js';
 import { IDisposable, toDisposable } from '../common/lifecycle.js';
 import { generateUuid } from '../common/uuid.js';
 
@@ -29,6 +29,11 @@ export interface IOverlayAnchorHost {
 	 * such as a webview's, the window it is in has no event for it.
 	 */
 	isPointerOver?(): boolean;
+
+	/**
+	 * Moves what draws over the anchor to the element that takes it (see {@link OVERLAY_HOST_CLASS}).
+	 */
+	updateHost?(): void;
 }
 
 interface IOverlayAnchorRegistration {
@@ -38,6 +43,23 @@ interface IOverlayAnchorRegistration {
 }
 
 const overlayHosts = new Map<IOverlayAnchorHost, IOverlayAnchorRegistration>();
+
+/**
+ * The class of an element that takes the overlays of the anchors in it, such as a window that others can cover: they
+ * then are above and below the same things as the rest of the window, and move and scale with it.
+ */
+export const OVERLAY_HOST_CLASS = 'overlay-host';
+
+/**
+ * Puts the overlays that are in `container`, or whose anchors are, where they belong, after either moved in the DOM.
+ */
+export function updateOverlayHosts(container: HTMLElement): void {
+	for (const [host, { anchor }] of overlayHosts) {
+		if (container.contains(anchor) || (host.element && container.contains(host.element))) {
+			host.updateHost?.();
+		}
+	}
+}
 
 /**
  * Registers an element that something draws over, such as an overlay or a
@@ -192,15 +214,21 @@ export class OverlayLayoutElement implements IDisposable {
 	}
 
 	public reapplyLayoutStyles(): void {
-		this.content.style.position = 'fixed';
+		this.updatePositioning();
 		this.content.style.top = 'anchor(top)';
 		this.content.style.left = 'anchor(left)';
 		this.content.style.width = 'anchor-size(width)';
 		this.content.style.height = 'anchor-size(height)';
 		this.content.style.pointerEvents = 'auto';
 
-		this._root.style.position = 'absolute';
 		this._root.style.pointerEvents = 'none';
+	}
+
+	/** In a host, the overlay is positioned in it, and clipped by what clips the host. */
+	private updatePositioning(): void {
+		const hosted = !!this.host;
+		this.content.style.position = hosted ? 'absolute' : 'fixed';
+		this._root.style.position = hosted ? 'static' : 'absolute';
 	}
 
 	public dispose(): void {
@@ -216,9 +244,42 @@ export class OverlayLayoutElement implements IDisposable {
 			setHidden: (hidden: boolean) => layout.setHidden(hidden),
 			get element() { return layout._root; },
 			// The pointer in a frame inside the overlay, such as a webview's, hovers the overlay
-			isPointerOver: () => layout._root.matches(':hover')
+			isPointerOver: () => layout._root.matches(':hover'),
+			updateHost: () => layout.updateHost()
 		};
 	})();
+
+	/** Where the overlay was put at first, for anchors that are in no host. */
+	private _defaultParent: HTMLElement | undefined;
+	/** The host that the overlay was moved to, which may not be one anymore, such as a window that goes. */
+	private _lastHost: HTMLElement | undefined;
+	private _clippingContainer: HTMLElement | undefined;
+
+	private get host(): HTMLElement | undefined {
+		const parent = this._root.parentElement;
+		return parent?.classList.contains(OVERLAY_HOST_CLASS) ? parent : undefined;
+	}
+
+	private updateHost(): void {
+		const parent = this._root.parentElement;
+		const anchor = this._currentAnchor?.element;
+		if (parent && anchor) {
+			if (parent !== this.host && parent !== this._lastHost) {
+				this._defaultParent = parent;
+			}
+			const target = anchor.closest<HTMLElement>(`.${OVERLAY_HOST_CLASS}`) ?? this._defaultParent;
+			if (target && target !== parent && target.isConnected && this._root.isConnected && target.ownerDocument === parent.ownerDocument && typeof target.moveBefore === 'function') {
+				target.moveBefore(this._root, null); // preserves iframe state
+			}
+			this._lastHost = this.host;
+		}
+
+		this.updatePositioning();
+		this._updateClipping(this.host ? undefined : this._clippingContainer);
+		if (anchor) {
+			this._updateZIndex(anchor);
+		}
+	}
 
 	/**
 	 * Hides or shows the overlay, whatever else its content shows or hides.
@@ -249,8 +310,9 @@ export class OverlayLayoutElement implements IDisposable {
 	 */
 	public preserveSize(): void {
 		const { width, height } = this.content.getBoundingClientRect();
-		this.content.style.width = `${width}px`;
-		this.content.style.height = `${height}px`;
+		const scale = getDomNodeScale(this.content); // such as in a window on a zoomed canvas
+		this.content.style.width = `${width / scale}px`;
+		this.content.style.height = `${height / scale}px`;
 	}
 
 	/**
@@ -288,8 +350,8 @@ export class OverlayLayoutElement implements IDisposable {
 			this._currentAnchor = { element: anchorElement, name, registration };
 		}
 
-		this._updateClipping(options?.clippingContainer);
-		this._updateZIndex(anchorElement);
+		this._clippingContainer = options?.clippingContainer;
+		this.updateHost();
 	}
 
 	/**
@@ -298,8 +360,9 @@ export class OverlayLayoutElement implements IDisposable {
 	 * above modal layers or other stacking contexts.
 	 */
 	private _updateZIndex(anchorElement: HTMLElement): void {
-		let zIndex = '';
-		for (let el: HTMLElement | null = anchorElement; el; el = el.parentElement) {
+		const host = this.host;
+		let zIndex = host ? '1' : '';
+		for (let el: HTMLElement | null = anchorElement; el && el !== host; el = el.parentElement) {
 			const computed = getComputedStyle(el).zIndex;
 			if (computed && computed !== 'auto') {
 				zIndex = String(Number(computed) + 1);

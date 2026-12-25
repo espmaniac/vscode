@@ -37,6 +37,7 @@ export class ViewOverlayWidgets extends ViewPart {
 	private _viewDomNodeRect: dom.IDomNodePagePosition;
 	private readonly _domNode: FastDomNode<HTMLElement>;
 	public readonly overflowingOverlayWidgetsDomNode: FastDomNode<HTMLElement>;
+	private readonly _fixedPositionProbe: dom.FixedPositionProbe;
 	private _verticalScrollbarWidth: number;
 	private _minimapWidth: number;
 	private _horizontalScrollbarHeight: number;
@@ -65,6 +66,7 @@ export class ViewOverlayWidgets extends ViewPart {
 		this.overflowingOverlayWidgetsDomNode = createFastDomNode(document.createElement('div'));
 		PartFingerprints.write(this.overflowingOverlayWidgetsDomNode, PartFingerprint.OverflowingOverlayWidgets);
 		this.overflowingOverlayWidgetsDomNode.setClassName('overflowingOverlayWidgets');
+		this._fixedPositionProbe = new dom.FixedPositionProbe(this.overflowingOverlayWidgetsDomNode.domNode);
 	}
 
 	public override dispose(): void {
@@ -209,8 +211,10 @@ export class ViewOverlayWidgets extends ViewPart {
 			if (fixedOverflowWidgets && this._widgetCanOverflow(widgetData.widget)) {
 				// top, left are computed relative to the editor and we need them relative to the page
 				const editorBoundingBox = this._viewDomNodeRect;
-				domNode.setTop(top + editorBoundingBox.top);
-				domNode.setLeft(left + editorBoundingBox.left);
+				const scale = dom.getDomNodeScale(this._viewDomNode.domNode);
+				const origin = this._fixedPositionProbe.measure();
+				domNode.setTop((top * scale + editorBoundingBox.top - origin.top) / origin.scale);
+				domNode.setLeft((left * scale + editorBoundingBox.left - origin.left) / origin.scale);
 				domNode.setPosition('fixed');
 
 			} else {

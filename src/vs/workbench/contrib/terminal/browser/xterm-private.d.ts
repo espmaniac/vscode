@@ -10,6 +10,11 @@ export type XtermAttributes = Omit<IBufferCell, 'getWidth' | 'getChars' | 'getCo
 	hasExtendedAttrs?(): number;
 };
 
+export interface IXtermPointerPosition {
+	readonly clientX: number;
+	readonly clientY: number;
+}
+
 export interface IXtermCore {
 	coreService: {
 		isCursorHidden: boolean;
@@ -33,6 +38,12 @@ export interface IXtermCore {
 
 	_writeBuffer: {
 		_pendingData: number;
+	};
+
+	/** Set once the terminal is opened. */
+	_mouseCoordsService?: {
+		getCoords(event: IXtermPointerPosition, element: HTMLElement, colCount: number, rowCount: number, isSelection?: boolean): [number, number] | undefined;
+		getMouseReportCoords(event: IXtermPointerPosition, element: HTMLElement): { col: number; row: number; x: number; y: number } | undefined;
 	};
 
 	_renderService: {

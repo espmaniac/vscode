@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, EventHelper, EventLike, getWindow, isHTMLElement } from '../../dom.js';
+import { $, addDisposableListener, append, EventHelper, EventLike, getDomNodeScale, getWindow, isHTMLElement } from '../../dom.js';
 import { createStyleSheet } from '../../domStylesheets.js';
 import { DomEmitter } from '../../event.js';
 import { EventType, Gesture } from '../../touch.js';
@@ -552,6 +552,7 @@ export class Sash extends Disposable {
 
 		const startX = event.pageX;
 		const startY = event.pageY;
+		const scale = getDomNodeScale(this.el);
 		const altKey = event.altKey;
 		const startEvent: ISashEvent = { startX, currentX: startX, startY, currentY: startY, altKey };
 
@@ -596,7 +597,7 @@ export class Sash extends Disposable {
 
 		const onPointerMove = (e: PointerEvent) => {
 			EventHelper.stop(e, false);
-			const event: ISashEvent = { startX, currentX: e.pageX, startY, currentY: e.pageY, altKey };
+			const event: ISashEvent = { startX, currentX: startX + (e.pageX - startX) / scale, startY, currentY: startY + (e.pageY - startY) / scale, altKey };
 
 			this._onDidChange.fire(event);
 		};

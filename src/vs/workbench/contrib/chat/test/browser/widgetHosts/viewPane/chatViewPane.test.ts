@@ -582,6 +582,7 @@ suite('ChatViewPane layout and title actions', () => {
 					[ViewContainerLocation.Sidebar]: Parts.SIDEBAR_PART,
 					[ViewContainerLocation.Panel]: Parts.PANEL_PART,
 					[ViewContainerLocation.AuxiliaryBar]: Parts.AUXILIARYBAR_PART,
+					[ViewContainerLocation.Canvas]: Parts.PANEL_PART,
 				})[location],
 			},
 			viewDescriptorService: {

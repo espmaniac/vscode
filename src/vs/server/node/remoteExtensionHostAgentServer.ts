@@ -37,6 +37,7 @@ import { ManagementConnection } from './remoteExtensionManagement.js';
 import { determineServerConnectionToken, requestHasValidConnectionToken as httpRequestHasValidConnectionToken, ServerConnectionToken, ServerConnectionTokenParseError, ServerConnectionTokenType } from './serverConnectionToken.js';
 import { IServerEnvironmentService, ServerParsedArgs } from './serverEnvironmentService.js';
 import { IServerLifetimeService } from './serverLifetimeService.js';
+import { ConnectingSites } from './connectingSites.js';
 import { getRemoteResourceResponseHeaders } from './remoteResourceResponse.js';
 import { setupServerServices, SocketServer } from './serverServices.js';
 import { CacheControl, serveError, serveFile, WebClientServer } from './webClientServer.js';
@@ -74,6 +75,7 @@ class RemoteExtensionHostAgentServer extends Disposable implements IServerAPI {
 	private readonly _extHostLifetimeTokens = this._register(new DisposableMap<string>());
 	private readonly _webClientServer: WebClientServer | null;
 	private readonly _webEndpointOriginChecker: WebEndpointOriginChecker;
+	private readonly _connectingSites: ConnectingSites;
 	private readonly _reconnectionGraceTime: number;
 
 	private readonly _serverBasePath: string | undefined;
@@ -93,6 +95,7 @@ class RemoteExtensionHostAgentServer extends Disposable implements IServerAPI {
 	) {
 		super();
 		this._webEndpointOriginChecker = WebEndpointOriginChecker.create(this._productService);
+		this._connectingSites = new ConnectingSites(this._environmentService.args['connect-from']);
 
 		if (serverBasePath !== undefined && serverBasePath.charCodeAt(serverBasePath.length - 1) === CharCode.Slash) {
 			// Remove trailing slash from base path
@@ -130,6 +133,13 @@ class RemoteExtensionHostAgentServer extends Disposable implements IServerAPI {
 
 		if (!pathname) {
 			return serveError(req, res, 400, `Bad request.`);
+		}
+
+		// A site that may connect reads all responses, also why it is refused
+		const origin = req.headers['origin'];
+		if (origin && this._connectingSites.matches(origin)) {
+			res.setHeader('Access-Control-Allow-Origin', origin);
+			res.setHeader('Vary', 'Origin');
 		}
 
 		// Serve from both '/' and serverBasePath
@@ -199,6 +209,12 @@ class RemoteExtensionHostAgentServer extends Disposable implements IServerAPI {
 	}
 
 	public handleUpgrade(req: http.IncomingMessage, socket: net.Socket) {
+		if (!this._connectingSites.allowsWebSocket(req.headers['origin'], req.headers['host'])) {
+			this._logService.warn(`WebSocket connection rejected: ${req.headers['origin']} is not a page that may connect`);
+			socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+			return;
+		}
+
 		let reconnectionToken = generateUuid();
 		let isReconnection = false;
 		let skipWebSocketFrames = false;
@@ -731,6 +747,13 @@ export async function createServer(address: string | net.AddressInfo | null, arg
 		// ships the web ui!
 		const queryPart = (connectionToken.type !== ServerConnectionTokenType.None ? `?${connectionTokenQueryName}=${connectionToken.value}` : '');
 		console.log(`Web UI available at http://localhost${address.port === 80 ? '' : `:${address.port}`}${serverBasePath ?? ''}${queryPart}`);
+	}
+
+	if (address && typeof address !== 'string') {
+		const token = connectionToken.type !== ServerConnectionTokenType.None ? connectionToken.value : undefined;
+		for (const link of new ConnectingSites(args['connect-from']).getLinks(`127.0.0.1:${address.port}`, token)) {
+			console.log(`To work with this computer, open ${link}`);
+		}
 	}
 
 	const remoteExtensionHostAgentServer = instantiationService.createInstance(RemoteExtensionHostAgentServer, socketServer, connectionToken, vsdaMod, hasWebClient, serverBasePath);

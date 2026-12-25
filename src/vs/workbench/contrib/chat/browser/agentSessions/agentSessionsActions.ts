@@ -1257,9 +1257,10 @@ abstract class UpdateChatViewWidthAction extends Action2 {
 		}
 
 		// Determine if we can resize the view: this is not possible
-		// for when the chat view is in the panel at the top or bottom
+		// for when the chat view is in the panel at the top or bottom, or
+		// in a window on the canvas, which is as large as the user made it
 		const panelPosition = layoutService.getPanelPosition();
-		const canResizeView = chatLocation !== ViewContainerLocation.Panel || (panelPosition === Position.LEFT || panelPosition === Position.RIGHT);
+		const canResizeView = chatLocation !== ViewContainerLocation.Canvas && (chatLocation !== ViewContainerLocation.Panel || (panelPosition === Position.LEFT || panelPosition === Position.RIGHT));
 
 		// Update configuration if needed
 		const chatViewSessionsEnabled = configurationService.getValue<boolean>(ChatConfiguration.ChatViewSessionsEnabled);

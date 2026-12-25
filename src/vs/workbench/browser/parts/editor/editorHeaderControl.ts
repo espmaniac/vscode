@@ -65,7 +65,8 @@ export class EditorHeaderControl extends Disposable {
 			this._register(this.groupView.onDidActiveEditorChange(() => this.renderActions(true)));
 		}
 
-		if (showHeader || groupsView.partOptions.showTabs !== 'single') {
+		// In a window, breadcrumbs would only repeat the name on the tab right above them
+		if (showHeader || groupsView.partOptions.showTabs !== 'single' && !groupsView.opensEditorsInOwnGroup) {
 			this.breadcrumbsContainer = append(breadcrumbsParent, $('.breadcrumbs-below-tabs'));
 			this.breadcrumbsControlFactory = this._register(this.instantiationService.createInstance(BreadcrumbsControlFactory, this.breadcrumbsContainer, this.groupView, {
 				showFileIcons: true,

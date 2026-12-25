@@ -1,0 +1,114 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.canvas-dock-guides {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	pointer-events: none;
+}
+
+.canvas-dock-guide {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 40px;
+	height: 40px;
+	border: 1px solid var(--vscode-widget-border);
+	border-radius: var(--vscode-cornerRadius-large);
+	color: var(--vscode-foreground);
+	background: var(--vscode-editorWidget-background);
+	box-shadow: var(--vscode-shadow-md);
+}
+
+.monaco-workbench .canvas-dock-guide > .codicon[class*='codicon-'] {
+	color: inherit;
+	font-size: 20px;
+}
+
+.monaco-enable-motion .canvas-dock-guide {
+	/* A short drag ends before they are there */
+	animation: canvas-dock-guide-appear 120ms ease-out 120ms backwards;
+}
+
+@keyframes canvas-dock-guide-appear {
+	from { opacity: 0; }
+}
+
+.canvas-dock-guides.takes-drags > .canvas-dock-guide {
+	pointer-events: auto;
+}
+
+/* Takes the pointer also right beside it */
+.canvas-dock-guides.takes-drags > .canvas-dock-guide::after {
+	content: '';
+	position: absolute;
+	inset: -8px;
+}
+
+.canvas-dock-guide.left {
+	top: calc(50% - 20px);
+	left: 12px;
+}
+
+.canvas-dock-guide.right {
+	top: calc(50% - 20px);
+	right: 12px;
+}
+
+.canvas-dock-guide.top {
+	top: 12px;
+	left: calc(50% - 20px);
+}
+
+.canvas-dock-guide.top > .codicon {
+	transform: rotate(180deg);
+}
+
+.canvas-dock-guide.bottom {
+	bottom: 12px;
+	left: calc(50% - 20px);
+}
+
+.canvas-dock-guide.active {
+	border-color: var(--vscode-focusBorder);
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-background);
+}
+
+/* What a window takes where it is dropped: as for editors that are dropped on a group */
+.canvas-dock-preview {
+	position: fixed;
+	z-index: 10000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	border: 2px solid var(--vscode-focusBorder);
+	border-radius: var(--vscode-cornerRadius-large);
+	background: var(--vscode-editorGroup-dropBackground);
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.canvas-dock-preview.visible {
+	visibility: visible;
+}
+
+.monaco-enable-motion .canvas-dock-preview.moves {
+	transition: top 120ms ease-out, left 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+}
+
+.canvas-dock-preview-label {
+	padding: 4px 10px;
+	border: 1px solid var(--vscode-editorGroup-dropIntoPromptBorder, var(--vscode-widget-border));
+	border-radius: var(--vscode-cornerRadius-medium);
+	color: var(--vscode-editorGroup-dropIntoPromptForeground, var(--vscode-foreground));
+	background: var(--vscode-editorGroup-dropIntoPromptBackground, var(--vscode-editorWidget-background));
+	font-size: 12px;
+	white-space: nowrap;
+}

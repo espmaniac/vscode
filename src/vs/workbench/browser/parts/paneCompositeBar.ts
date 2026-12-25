@@ -34,7 +34,7 @@ import { IConfigurationService } from '../../../platform/configuration/common/co
 import { IViewsService } from '../../services/views/common/viewsService.js';
 import { RunOnceScheduler } from '../../../base/common/async.js';
 import { Event } from '../../../base/common/event.js';
-import { IPinnedViewContainerState } from '../../services/panecomposite/browser/panecomposite.js';
+import { IPaneCompositePartService, IPinnedViewContainerState } from '../../services/panecomposite/browser/panecomposite.js';
 
 interface IPlaceholderViewContainer {
 	readonly id: string;
@@ -146,6 +146,7 @@ export class PaneCompositeBar extends Disposable {
 	private readonly compositeActions = this._register(new DisposableMap<string, { activityAction: ViewContainerActivityAction; pinnedAction: ToggleCompositePinnedAction; badgeAction: ToggleCompositeBadgeAction; dispose: () => void }>());
 
 	private hasExtensionsRegistered: boolean = false;
+	private readonly hasCanvas: boolean;
 	private dimension: Dimension | undefined;
 	private needsSizeRecompute = false;
 
@@ -165,6 +166,7 @@ export class PaneCompositeBar extends Disposable {
 		@IConfigurationService configurationService: IConfigurationService,
 	) {
 		super();
+		this.hasCanvas = !environmentService.isSessionsWindow && configurationService.getValue<boolean>(LayoutSettings.INFINITE_CANVAS) === true;
 
 		this.dndHandler = new CompositeDragAndDrop(this.viewDescriptorService, this.location, this.options.orientation,
 			async (id: string, focus?: boolean) => { return await this.paneCompositePart.openPaneComposite(id, focus) ?? null; },
@@ -234,7 +236,7 @@ export class PaneCompositeBar extends Disposable {
 
 		// Move View Container
 		const moveActions = [];
-		for (const location of [ViewContainerLocation.Sidebar, ViewContainerLocation.AuxiliaryBar, ViewContainerLocation.Panel]) {
+		for (const location of [ViewContainerLocation.Sidebar, ViewContainerLocation.AuxiliaryBar, ViewContainerLocation.Panel, ...(this.hasCanvas ? [ViewContainerLocation.Canvas] : [])]) {
 			if (currentLocation !== location) {
 				moveActions.push(this.createMoveAction(viewContainer, location, defaultLocation));
 			}
@@ -272,7 +274,7 @@ export class PaneCompositeBar extends Disposable {
 	private createMoveAction(viewContainer: ViewContainer, newLocation: ViewContainerLocation, defaultLocation: ViewContainerLocation): IAction {
 		return toAction({
 			id: `moveViewContainerTo${newLocation}`,
-			label: newLocation === ViewContainerLocation.Panel ? localize('panel', "Panel") : newLocation === ViewContainerLocation.Sidebar ? localize('sidebar', "Primary Side Bar") : localize('auxiliarybar', "Secondary Side Bar"),
+			label: newLocation === ViewContainerLocation.Panel ? localize('panel', "Panel") : newLocation === ViewContainerLocation.Sidebar ? localize('sidebar', "Primary Side Bar") : newLocation === ViewContainerLocation.Canvas ? localize('canvas', "Canvas") : localize('auxiliarybar', "Secondary Side Bar"),
 			run: () => {
 				let index: number | undefined;
 				if (newLocation !== defaultLocation) {
@@ -295,6 +297,14 @@ export class PaneCompositeBar extends Disposable {
 		// View Container Visibility Changes
 		this._register(this.paneCompositePart.onDidPaneCompositeOpen(e => this.onDidChangeViewContainerVisibility(e.getId(), true)));
 		this._register(this.paneCompositePart.onDidPaneCompositeClose(e => this.onDidChangeViewContainerVisibility(e.getId(), false)));
+		if (this.hasCanvas && this.location === ViewContainerLocation.Sidebar) {
+			this._register(this.viewService.onDidChangeViewContainerVisibility(({ id, location }) => {
+				const viewContainer = location === ViewContainerLocation.Canvas ? this.getViewContainer(id) : undefined;
+				if (viewContainer) {
+					this.updateCompositeBarActionItem(viewContainer, this.viewDescriptorService.getViewContainerModel(viewContainer));
+				}
+			}));
+		}
 
 		// Pinned view containers changed by another window, or the window got or gave up its own. Also followed before extensions
 		// are registered, so that the bar never saves the pinned view containers it read before
@@ -326,16 +336,18 @@ export class PaneCompositeBar extends Disposable {
 	}
 
 	private onDidChangeViewContainers(added: readonly { container: ViewContainer; location: ViewContainerLocation }[], removed: readonly { container: ViewContainer; location: ViewContainerLocation }[]) {
-		removed.filter(({ location }) => location === this.location).forEach(({ container }) => this.onDidDeregisterViewContainer(container));
-		this.onDidRegisterViewContainers(added.filter(({ location }) => location === this.location).map(({ container }) => container));
+		removed.filter(({ container, location }) => this.isInBar(container, location)).forEach(({ container }) => this.onDidDeregisterViewContainer(container));
+		this.onDidRegisterViewContainers(added.filter(({ container, location }) => this.isInBar(container, location)).map(({ container }) => container));
 	}
 
 	private onDidChangeViewContainerLocation(container: ViewContainer, from: ViewContainerLocation, to: ViewContainerLocation) {
-		if (from === this.location) {
+		const wasInBar = this.isInBar(container, from);
+		const isInBar = this.isInBar(container, to);
+		if (wasInBar && isInBar) {
+			this.updateCompositeBarActionItem(container, this.viewDescriptorService.getViewContainerModel(container));
+		} else if (wasInBar) {
 			this.onDidDeregisterViewContainer(container);
-		}
-
-		if (to === this.location) {
+		} else if (isInBar) {
 			this.onDidRegisterViewContainers([container]);
 		}
 	}
@@ -479,7 +491,11 @@ export class PaneCompositeBar extends Disposable {
 	}
 
 	private toCompositeBarActionItemFrom(viewContainerModel: IViewContainerModel): ICompositeBarActionItem {
-		return this.toCompositeBarActionItem(viewContainerModel.viewContainer.id, viewContainerModel.title, viewContainerModel.icon, viewContainerModel.keybindingId);
+		const { viewContainer, title, icon, keybindingId } = viewContainerModel;
+		return {
+			...this.toCompositeBarActionItem(viewContainer.id, title, icon, keybindingId),
+			inWindow: !this.isInPart(viewContainer.id) && this.viewService.isViewContainerVisible(viewContainer.id)
+		};
 	}
 
 	private toCompositeBarActionItem(id: string, name: string, icon: URI | ThemeIcon | undefined, keybindingId: string | undefined): ICompositeBarActionItem {
@@ -585,19 +601,20 @@ export class PaneCompositeBar extends Disposable {
 	getPinnedPaneCompositeIds(): string[] {
 		const pinnedCompositeIds = this.compositeBar.getPinnedComposites().map(v => v.id);
 		return this.getViewContainers()
-			.filter(v => this.compositeBar.isPinned(v.id))
+			.filter(v => this.compositeBar.isPinned(v.id) && this.isInPart(v.id))
 			.sort((v1, v2) => pinnedCompositeIds.indexOf(v1.id) - pinnedCompositeIds.indexOf(v2.id))
 			.map(v => v.id);
 	}
 
 	getVisiblePaneCompositeIds(): string[] {
 		return this.compositeBar.getVisibleComposites()
-			.filter(v => this.paneCompositePart.getActivePaneComposite()?.getId() === v.id || this.compositeBar.isPinned(v.id))
+			.filter(v => (this.paneCompositePart.getActivePaneComposite()?.getId() === v.id || this.compositeBar.isPinned(v.id)) && this.isInPart(v.id))
 			.map(v => v.id);
 	}
 
 	getPaneCompositeIds(): string[] {
 		return this.compositeBar.getVisibleComposites()
+			.filter(v => this.isInPart(v.id))
 			.map(v => v.id);
 	}
 
@@ -624,11 +641,29 @@ export class PaneCompositeBar extends Disposable {
 
 	private getViewContainer(id: string): ViewContainer | undefined {
 		const viewContainer = this.viewDescriptorService.getViewContainerById(id);
-		return viewContainer && this.viewDescriptorService.getViewContainerLocation(viewContainer) === this.location ? viewContainer : undefined;
+		return viewContainer && this.isInBar(viewContainer, this.viewDescriptorService.getViewContainerLocation(viewContainer)) ? viewContainer : undefined;
 	}
 
 	private getViewContainers(): readonly ViewContainer[] {
-		return this.viewDescriptorService.getViewContainersByLocation(this.location);
+		return [
+			...this.viewDescriptorService.getViewContainersByLocation(this.location),
+			...(this.hasCanvas ? this.viewDescriptorService.getViewContainersByLocation(ViewContainerLocation.Canvas).filter(container => this.isInBar(container, ViewContainerLocation.Canvas)) : [])
+		];
+	}
+
+	/**
+	 * Whether the bar has a view container that is at `location`: one of its part, and in the primary side bar also one that
+	 * belongs there while it is a window on the canvas. Its icon stays where the user looks for it, and opens the window.
+	 */
+	private isInBar(viewContainer: ViewContainer, location: ViewContainerLocation | null): boolean {
+		return location === this.location
+			|| location === ViewContainerLocation.Canvas && this.hasCanvas && this.location === ViewContainerLocation.Sidebar && this.viewDescriptorService.getDefaultViewContainerLocation(viewContainer) === ViewContainerLocation.Sidebar;
+	}
+
+	/** Whether a view container of the bar shows in its part, rather than in a window. */
+	private isInPart(id: string): boolean {
+		const viewContainer = this.viewDescriptorService.getViewContainerById(id);
+		return !viewContainer || this.viewDescriptorService.getViewContainerLocation(viewContainer) === this.location;
 	}
 
 	private updateCompositeBarItemsFromStorage(retainExisting: boolean): void {
@@ -902,6 +937,8 @@ class ViewContainerActivityAction extends CompositeBarAction {
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IActivityService private readonly activityService: IActivityService,
+		@IViewDescriptorService private readonly viewDescriptorService: IViewDescriptorService,
+		@IPaneCompositePartService private readonly paneCompositeService: IPaneCompositePartService,
 	) {
 		super(compositeBarActionItem);
 		this.updateActivity();
@@ -933,6 +970,16 @@ class ViewContainerActivityAction extends CompositeBarAction {
 		this.lastRun = now;
 
 		const focus = (event && 'preserveFocus' in event) ? !event.preserveFocus : true;
+
+		const viewContainer = this.viewDescriptorService.getViewContainerById(this.compositeBarActionItem.id);
+		if (viewContainer && this.viewDescriptorService.getViewContainerLocation(viewContainer) === ViewContainerLocation.Canvas) {
+			if (this.configurationService.getValue<string>('workbench.activityBar.iconClickBehavior') === 'focus') {
+				await this.paneCompositeService.openPaneComposite(viewContainer.id, ViewContainerLocation.Canvas, focus);
+			} else {
+				await this.paneCompositeService.togglePaneCompositeWindow(viewContainer.id, focus);
+			}
+			return;
+		}
 
 		if (this.part === Parts.ACTIVITYBAR_PART) {
 			const sideBarVisible = this.layoutService.isVisible(Parts.SIDEBAR_PART);

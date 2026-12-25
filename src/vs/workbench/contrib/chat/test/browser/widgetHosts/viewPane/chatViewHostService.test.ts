@@ -36,7 +36,7 @@ suite('ChatViewHostService', () => {
 	}
 
 	/** The service over a Chat view that records what is asked of it, of the views service and of the layout. */
-	function createService(options: { readonly chatVisible?: boolean; readonly widgetCreatedLater?: boolean; readonly firstOpenView?: Promise<void> } = {}) {
+	function createService(options: { readonly chatVisible?: boolean; readonly location?: ViewContainerLocation; readonly widgetCreatedLater?: boolean; readonly firstOpenView?: Promise<void> } = {}) {
 		const calls: string[] = [];
 		const widget = upcastPartial<ChatWidget>({});
 		const created = new DeferredPromise<ChatWidget>();
@@ -66,11 +66,12 @@ suite('ChatViewHostService', () => {
 				await opening;
 				return view;
 			}) as IViewsService['openView'],
+			closeView: id => { calls.push(`closeView ${id}`); },
 			isViewVisible: () => !!options.chatVisible,
 			onDidChangeViewVisibility: viewVisibility.event,
 			getViewWithId: (<T>() => (viewCreated ? view : undefined) as T | null) as IViewsService['getViewWithId'],
 		}));
-		instantiationService.stub(IViewDescriptorService, upcastPartial<IViewDescriptorService>({ getViewLocationById: () => ViewContainerLocation.AuxiliaryBar }));
+		instantiationService.stub(IViewDescriptorService, upcastPartial<IViewDescriptorService>({ getViewLocationById: () => options.location ?? ViewContainerLocation.AuxiliaryBar }));
 		instantiationService.stub(IWorkbenchLayoutService, upcastPartial<IWorkbenchLayoutService>({ setPartHidden: (hidden, part) => { calls.push(`setPartHidden ${hidden} ${part}`); } }));
 		instantiationService.stub(IProgressService, upcastPartial<IProgressService>({
 			withProgress: (async (_options: unknown, task: () => Promise<void>) => { calls.push('progress'); await task(); calls.push('progress done'); }) as IProgressService['withProgress'],
@@ -115,6 +116,17 @@ suite('ChatViewHostService', () => {
 				'unsuppress', 'progress done',
 				`openView ${ChatViewId} focus=undefined`, 'startNewLocalSession', 'focus',
 			],
+		});
+	});
+
+	test('toggle shows and hides the window of a Chat view on the canvas, rather than a part', async () => {
+		const hidden = createService({ location: ViewContainerLocation.Canvas });
+		const visible = createService({ location: ViewContainerLocation.Canvas, chatVisible: true });
+		assert.deepStrictEqual({ shows: await hidden.service.toggle(), shown: hidden.calls, hides: await visible.service.toggle(), closed: visible.calls }, {
+			shows: true,
+			shown: [`openView ${ChatViewId} focus=true`],
+			hides: false,
+			closed: [`closeView ${ChatViewId}`],
 		});
 	});
 
