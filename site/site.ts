@@ -173,7 +173,18 @@ function disconnect(): void {
 	location.href = location.pathname;
 }
 
-function showConnectDialog(connection: IConnection | undefined, error = ''): void {
+/** The element of the editor, which has the colors of the theme. It is there a moment after `create`. */
+async function getWorkbench(): Promise<HTMLElement> {
+	for (; ;) {
+		const workbench = document.querySelector<HTMLElement>('.monaco-workbench');
+		if (workbench) {
+			return workbench;
+		}
+		await new Promise(resolve => setTimeout(resolve, 50));
+	}
+}
+
+async function showConnectDialog(connection: IConnection | undefined, error = ''): Promise<void> {
 	const dialog = document.createElement('dialog');
 	dialog.className = 'site-connect';
 	dialog.innerHTML = `
@@ -181,7 +192,8 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 			<h2>Connect to Your Computer</h2>
 			<p>Work with its files, terminals and extensions.</p>
 			<h3>1. Install and start the server</h3>
-			<p>Run this in a terminal of your computer. It installs the server only the first time.</p>
+			<div class="systems" role="group" aria-label="System of your computer"><button type="button">Windows</button><button type="button">macOS</button><button type="button">Linux</button></div>
+			<p class="where"></p>
 			<p class="command"><code></code><button type="button" class="secondary copy">Copy</button></p>
 			<h3>2. Enter the key that it prints</h3>
 			<p>Or paste its link.</p>
@@ -190,14 +202,23 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 			<p class="error" role="alert"></p>
 			<div class="buttons"><button type="button" class="secondary cancel">Cancel</button><button type="submit">Connect</button></div>
 		</form>`;
-	const site = new URL('./', `${location.origin}${location.pathname}`).href;
-	const command = isThisComputer(location.hostname) ? `node site/start.ts ${site}` : `curl -fsSL ${site}connect.sh | sh -s ${site}`;
-	dialog.querySelector('code')!.textContent = command;
+	const code = dialog.querySelector('code')!;
 	const copy = dialog.querySelector<HTMLButtonElement>('.copy')!;
 	copy.addEventListener('click', async () => {
-		await navigator.clipboard.writeText(command);
+		await navigator.clipboard.writeText(code.textContent ?? '');
 		copy.textContent = 'Copied';
 	});
+
+	const site = new URL('./', `${location.origin}${location.pathname}`).href;
+	const systems = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.systems button'));
+	const showCommand = (system: string) => {
+		systems.forEach(button => button.setAttribute('aria-pressed', String(button.textContent === system)));
+		dialog.querySelector('.where')!.textContent = `Run this in ${system === 'Windows' ? 'PowerShell' : 'a terminal'} on your computer. It installs the server only the first time.`;
+		code.textContent = isThisComputer(location.hostname) ? `node site/start.ts ${site}` : system === 'Windows' ? `irm ${site}connect.ps1 | iex` : `curl -fsSL ${site}connect.sh | sh`;
+		copy.textContent = 'Copy';
+	};
+	systems.forEach(button => button.addEventListener('click', () => showCommand(button.textContent!)));
+	showCommand(/Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'Linux');
 	const [address, token] = dialog.querySelectorAll('input');
 	const message = dialog.querySelector('.error')!;
 	const submit = dialog.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -239,7 +260,7 @@ function showConnectDialog(connection: IConnection | undefined, error = ''): voi
 			connect(entered);
 		}
 	});
-	document.body.append(dialog);
+	(await getWorkbench()).append(dialog);
 	dialog.showModal();
 	token.select(); // the address is most often right already
 }
@@ -342,7 +363,8 @@ create(document.body, {
 		{ id: 'site.connect', label: 'Connect to Computer...', menu: [Menu.CommandPalette, Menu.StatusBarWindowIndicatorMenu], handler: () => showConnectDialog(connection) },
 		...(connected ? [{ id: 'site.disconnect', label: 'Disconnect from Computer', menu: [Menu.CommandPalette, Menu.StatusBarWindowIndicatorMenu], handler: disconnect }] : [])
 	],
-	configurationDefaults: { 'workbench.startupEditor': 'none' }
+	initialColorTheme: { themeType: 'dark' }, // until the theme is loaded
+	configurationDefaults: { 'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Dark 2026' } // the default on the desktop, which is a light one in browsers
 });
 
 if (problem) {

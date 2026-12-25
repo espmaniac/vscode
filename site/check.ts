@@ -6,8 +6,9 @@
 // node site/check.ts: opens the site as one that is published, at a public https address, and connects it to this computer
 
 import { execFileSync } from 'child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
 import { chromium, type Page } from 'playwright-core';
 import { DATA } from './paths.ts';
 import { serveSite } from './serve.ts';
@@ -61,6 +62,17 @@ async function open(address: string, allowed = false): Promise<Page> {
 const getIndicator = async (page: Page) => await page.locator('#status\\.host').textContent() ?? '';
 const getProblem = async (page: Page) => await page.locator('.site-connect .error').count() ? await page.locator('.site-connect .error').textContent() ?? '' : '';
 
+/** Waits until the page is connected, or tells why it is not. */
+async function waitForAnswer(page: Page): Promise<void> {
+	for (let i = 0; i < 60; i++) {
+		await page.waitForTimeout(1000);
+		const [indicator, problem] = await Promise.all([getIndicator(page), getProblem(page)]).catch(() => ['', '']); // while it loads again
+		if (problem || /This Computer/.test(indicator)) {
+			return;
+		}
+	}
+}
+
 async function connectByHand(enteredAddress: string | undefined, enteredToken: string): Promise<{ readonly indicator: string; readonly problem: string; readonly fields: string[] }> {
 	const page = await open(site, true);
 	await page.locator('#status\\.host').click();
@@ -72,7 +84,7 @@ async function connectByHand(enteredAddress: string | undefined, enteredToken: s
 	}
 	const fields = await page.locator('.site-connect input').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value));
 	await page.locator('.site-connect [type=submit]').click();
-	await page.waitForTimeout(6500);
+	await waitForAnswer(page);
 	const result = { indicator: await getIndicator(page), problem: await getProblem(page), fields };
 	await page.context().close();
 	return result;
@@ -81,22 +93,24 @@ async function connectByHand(enteredAddress: string | undefined, enteredToken: s
 try {
 	let page = await open(site);
 	ok('it has its name', await page.title() === 'VSCodesk', await page.title());
+	ok('it is dark', await page.locator('.monaco-workbench.vs-dark').count() === 1);
 	ok('the site opens without a computer', /Connect to Computer/.test(await getIndicator(page)) && await page.locator('.canvas').count() === 1);
 	await page.context().close();
 
 	page = await open(link);
+	await waitForAnswer(page);
 	ok('it tells why it cannot connect when the user does not allow it', /No answer/.test(await getProblem(page)), await getProblem(page));
 	await page.context().close();
 
 	page = await open(site, true);
 	const loadingText = await page.locator('.site-loading').textContent() ?? '';
 	await page.goto(link); // only what is after the hash changes
-	await page.waitForTimeout(9000);
+	await waitForAnswer(page);
 	ok('the page shows that it loads, until the editor is there', loadingText.includes('Loading') && !await page.locator('.site-loading').isVisible(), loadingText);
 	ok('the link connects it', /This Computer/.test(await getIndicator(page)), await getIndicator(page));
 	ok('the key does not stay in the address', !page.url().includes('tkn'), page.url());
 
-	await page.goto(`${site}?folder=${join(data, 'folder')}`);
+	await page.goto(`${site}?folder=${pathToFileURL(join(data, 'folder')).pathname}`);
 	await page.waitForSelector('.explorer-folders-view .monaco-list-row', { timeout: 60000 }).catch(() => { /* fails below */ });
 	const trust = page.locator('.monaco-dialog-box .monaco-button', { hasText: /Yes, I trust/ });
 	if (await trust.count()) {
@@ -106,11 +120,13 @@ try {
 	ok('it shows the files of the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'hello.txt' }).count() === 1);
 
 	await page.keyboard.press('Control+`');
-	await page.waitForTimeout(4500);
+	await page.waitForTimeout(9000);
 	await page.keyboard.type('echo from-$((40+2)) > made.txt');
 	await page.keyboard.press('Enter');
-	await page.waitForTimeout(2500);
-	ok('its terminal runs on the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1 && readFileSync(join(data, 'folder/made.txt'), 'utf8').trim() === 'from-42');
+	await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).waitFor({ timeout: 30000 }).catch(() => { /* fails below */ });
+	const made = join(data, 'folder/made.txt');
+	const text = existsSync(made) ? readFileSync(made, 'latin1').replace(/[^\x21-\x7e]/g, '') : 'nothing'; // PowerShell writes UTF-16
+	ok('its terminal runs on the computer', text === 'from-42' && await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1, text);
 	await page.context().close();
 
 	ok('the key is easy to read', /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){3}$/.test(token) && address === `127.0.0.1:${SERVER_PORT}`, `${address} ${token.length}`);

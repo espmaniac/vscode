@@ -4,12 +4,29 @@
  *--------------------------------------------------------------------------------------------*/
 
 // node site/make.ts: puts the static site together from the build of `pnpm run gulp vscode-web`
-// SERVERS_URL=https://... node site/make.ts: the packed servers are at that address, and not beside the site
+// To publish it, tell with SITE_URL=https://... where. With SERVERS_URL=https://... the packed servers are at that address, and not beside the site
 
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { stripTypeScriptTypes } from 'module';
 import { basename, join } from 'path';
 import { LICENSES, PACKED_SERVERS, SITE, WEB_BUILD } from './paths.ts';
+
+function readAddress(variable: string): string | undefined {
+	const address = process.env[variable]?.replace(/\/$/, '');
+	if (address && !/^https?:\/\/[\w.:\/-]+$/.test(address)) { // it becomes a part of the scripts
+		console.error(`${variable} is not an address: ${address}`);
+		process.exit(1);
+	}
+	return address;
+}
+
+function replace(file: string, text: string, replacement: string): void {
+	const content = readFileSync(join(SITE, file), 'utf8');
+	if (!content.includes(text)) {
+		throw new Error(`${file} does not have ${text}`);
+	}
+	writeFileSync(join(SITE, file), content.replace(text, () => replacement));
+}
 
 if (!existsSync(WEB_BUILD)) {
 	console.error('Run `pnpm run gulp vscode-web` first.');
@@ -18,21 +35,23 @@ if (!existsSync(WEB_BUILD)) {
 
 rmSync(SITE, { recursive: true, force: true });
 cpSync(WEB_BUILD, SITE, { recursive: true });
-for (const file of ['index.html', 'site.css', 'connect.sh']) {
+for (const file of ['index.html', 'site.css', 'connect.sh', 'connect.ps1']) {
 	cpSync(join(import.meta.dirname, file), join(SITE, file));
 }
 for (const file of LICENSES) {
 	cpSync(file, join(SITE, basename(file)));
 }
 
-const servers = process.env.SERVERS_URL;
+// The scripts that connect a computer know the addresses, so that the user does not have to pass them
+const site = readAddress('SITE_URL');
+if (site) {
+	replace('connect.sh', 'site="${1:-}"', `site="\${1:-${site}}"`);
+	replace('connect.ps1', '$Site = \'\'', `$Site = '${site}'`);
+}
+const servers = readAddress('SERVERS_URL');
 if (servers) {
-	if (!/^https?:\/\/[\w.:\/-]+$/.test(servers)) { // it becomes a part of the script
-		console.error(`Not the address of the servers: ${servers}`);
-		process.exit(1);
-	}
-	const file = join(SITE, 'connect.sh');
-	writeFileSync(file, readFileSync(file, 'utf8').replace('servers="$site/servers"', () => `servers="${servers.replace(/\/$/, '')}"`));
+	replace('connect.sh', 'servers="$site/servers"', `servers="${servers}"`);
+	replace('connect.ps1', '$servers = "$Site/servers"', `$servers = '${servers}'`);
 } else if (existsSync(PACKED_SERVERS)) {
 	cpSync(PACKED_SERVERS, join(SITE, 'servers'), { recursive: true });
 }
