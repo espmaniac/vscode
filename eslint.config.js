@@ -2437,6 +2437,13 @@ export default [
 					]
 				},
 				{
+					'target': 'test/canvas/**',
+					'restrictions': [
+						'test/canvas/**',
+						'*' // node modules
+					]
+				},
+				{
 					'target': 'test/unit/**',
 					'restrictions': [
 						'test/unit/**',
