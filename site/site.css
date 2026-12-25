@@ -1,0 +1,57 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.site-connect {
+	box-sizing: border-box;
+	width: min(480px, calc(100vw - 32px));
+	padding: 20px;
+	border: 1px solid var(--vscode-widget-border, #8884);
+	border-radius: 8px;
+	color: var(--vscode-foreground, #333);
+	background: var(--vscode-editorWidget-background, #fff);
+	box-shadow: 0 8px 32px #0005;
+	font: 13px/1.5 system-ui, sans-serif;
+}
+
+.site-connect::backdrop { background: #0006; }
+.site-connect h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.site-connect p { margin: 0 0 14px; }
+.site-connect label { display: block; margin-bottom: 12px; font-weight: 600; }
+.site-connect code { padding: 1px 4px; border-radius: 3px; background: var(--vscode-textCodeBlock-background, #8882); overflow-wrap: anywhere; user-select: all; }
+
+.site-connect input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 4px;
+	padding: 6px 8px;
+	border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, #8886));
+	border-radius: 4px;
+	color: var(--vscode-input-foreground, inherit);
+	background: var(--vscode-input-background, #fff);
+	font: inherit;
+	font-weight: 400;
+}
+
+.site-connect input:focus-visible,
+.site-connect button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #0078d4); outline-offset: 1px; }
+.site-connect .error { color: var(--vscode-errorForeground, #c22); white-space: pre-line; }
+.site-connect .error:empty { display: none; }
+.site-connect .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+.site-connect button {
+	padding: 5px 14px;
+	border: none;
+	border-radius: 4px;
+	color: var(--vscode-button-foreground, #fff);
+	background: var(--vscode-button-background, #0078d4);
+	font: inherit;
+	cursor: pointer;
+}
+
+.site-connect button.secondary {
+	color: var(--vscode-button-secondaryForeground, inherit);
+	background: var(--vscode-button-secondaryBackground, #8883);
+}

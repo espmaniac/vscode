@@ -1,0 +1,129 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+// node site/check.ts: opens the site as one that is published, at a public https address, and connects it to this computer
+
+import { execFileSync } from 'child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { chromium, type Page } from 'playwright-core';
+import { DATA } from './paths.ts';
+import { serveSite } from './serve.ts';
+import { startServer } from './server.ts';
+
+const SITE_PORT = 8443;
+const SERVER_PORT = 8010;
+const HOST = 'someone.github.io';
+const site = `https://${HOST}:${SITE_PORT}/editor/`;
+
+const data = join(DATA, 'check');
+rmSync(data, { recursive: true, force: true });
+mkdirSync(join(data, 'folder'), { recursive: true });
+writeFileSync(join(data, 'folder/hello.txt'), 'hello\n');
+
+// The browser is told to take the certificate
+const [key, cert] = [join(data, 'key.pem'), join(data, 'cert.pem')];
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', `/CN=${HOST}`], { stdio: 'ignore' });
+await serveSite(SITE_PORT, { key: readFileSync(key), cert: readFileSync(cert) });
+const { link, stop } = await startServer(site, SERVER_PORT, join(data, 'server'));
+process.on('exit', stop);
+process.on('SIGINT', () => process.exit(130));
+const token = new URLSearchParams(new URL(link).hash.slice(1)).get('tkn') ?? '';
+
+const browser = await chromium.launch({
+	headless: true,
+	channel: process.env.CHROMIUM_PATH ? undefined : 'chromium',
+	executablePath: process.env.CHROMIUM_PATH,
+	args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`, `--ip-address-space-overrides=127.0.0.1:${SITE_PORT}=public`]
+});
+
+let failed = 0;
+function ok(name: string, pass: boolean, info = ''): void {
+	if (!pass) {
+		failed++;
+	}
+	console.log(pass ? 'ok  ' : 'FAIL', name, pass ? '' : `| ${info}`);
+}
+
+async function open(address: string, allowed = false): Promise<Page> {
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+	if (allowed) {
+		await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin }); // what the browser asks the user
+	}
+	const page = await context.newPage();
+	await page.goto(address);
+	await page.waitForSelector('.monaco-workbench .part.editor', { timeout: 60000 });
+	await page.waitForTimeout(4000);
+	return page;
+}
+
+const getIndicator = async (page: Page) => await page.locator('#status\\.host').textContent() ?? '';
+const getProblem = async (page: Page) => await page.locator('.site-connect .error').count() ? await page.locator('.site-connect .error').textContent() ?? '' : '';
+
+async function connectByHand(address: string, enteredToken: string): Promise<{ readonly indicator: string; readonly problem: string }> {
+	const page = await open(site, true);
+	await page.locator('#status\\.host').click();
+	await page.locator('.site-connect input').first().fill(address);
+	await page.locator('.site-connect input').last().fill(enteredToken);
+	await page.locator('.site-connect [type=submit]').click();
+	await page.waitForTimeout(6500);
+	const result = { indicator: await getIndicator(page), problem: await getProblem(page) };
+	await page.context().close();
+	return result;
+}
+
+try {
+	let page = await open(site);
+	ok('the site opens without a computer', /Connect to Computer/.test(await getIndicator(page)) && await page.locator('.canvas').count() === 1);
+	await page.context().close();
+
+	page = await open(link);
+	ok('it tells why it cannot connect when the user does not allow it', /No answer/.test(await getProblem(page)), await getProblem(page));
+	await page.context().close();
+
+	page = await open(link, true);
+	ok('the link connects it', /This Computer/.test(await getIndicator(page)), await getIndicator(page));
+	ok('the key does not stay in the address', !page.url().includes('tkn'), page.url());
+
+	await page.goto(`${site}?folder=${join(data, 'folder')}`);
+	await page.waitForSelector('.explorer-folders-view .monaco-list-row', { timeout: 60000 }).catch(() => { /* fails below */ });
+	const trust = page.locator('.monaco-dialog-box .monaco-button', { hasText: /Yes, I trust/ });
+	if (await trust.count()) {
+		await trust.first().click();
+	}
+	await page.waitForTimeout(3000);
+	ok('it shows the files of the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'hello.txt' }).count() === 1);
+
+	await page.keyboard.press('Control+`');
+	await page.waitForTimeout(4500);
+	await page.keyboard.type('echo from-$((40+2)) > made.txt');
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(2500);
+	ok('its terminal runs on the computer', await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1 && readFileSync(join(data, 'folder/made.txt'), 'utf8').trim() === 'from-42');
+	await page.context().close();
+
+	const byHand = { address: await connectByHand(`127.0.0.1:${SERVER_PORT}`, token), link: await connectByHand(link, '') };
+	ok('address and key connect it too', /This Computer/.test(byHand.address.indicator), JSON.stringify(byHand.address));
+	ok('and the pasted link', /This Computer/.test(byHand.link.indicator), JSON.stringify(byHand.link));
+	const wrong = await connectByHand(`127.0.0.1:${SERVER_PORT}`, 'wrong');
+	ok('it tells that a key is wrong', /key/.test(wrong.problem), JSON.stringify(wrong));
+	const other = await connectByHand('http://192.0.2.1:8000', token);
+	ok('it tells that another computer needs https', /https/.test(other.problem), JSON.stringify(other));
+
+	page = await browser.newPage();
+	await page.goto(`http://127.0.0.1:${SERVER_PORT}/version`);
+	const socket = await page.evaluate(port => new Promise<string>(resolve => {
+		const socket = new WebSocket(`ws://localhost:${port}/?reconnectionToken=x`);
+		socket.onopen = () => resolve('open');
+		socket.onerror = () => resolve('refused');
+	}), SERVER_PORT);
+	ok('a page at another address may not connect', socket === 'refused', socket);
+} catch (error) {
+	ok('the checks run to their end', false, error instanceof Error ? error.message : String(error));
+}
+
+console.log(failed ? `${failed} FAILED` : 'ALL OK');
+await browser.close();
+process.exit(failed ? 1 : 0);
