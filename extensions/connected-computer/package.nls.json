@@ -1,0 +1,5 @@
+{
+	"displayName": "Connected Computer",
+	"description": "Gives the browser the files, the search, the terminals and clangd of a computer that runs connect.py.",
+	"terminalProfile": "Computer"
+}

@@ -1,0 +1,59 @@
+{
+  "name": "connected-computer",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "10.0.0",
+  "publisher": "vscode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.77.0"
+  },
+  "enabledApiProposals": [
+    "fileSearchProvider",
+    "textSearchProvider"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onFileSystem:computer",
+    "onTerminalProfile:computer.shell",
+    "onSearch:computer"
+  ],
+  "browser": "./dist/browser/extension",
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "resourceLabelFormatters": [
+      {
+        "scheme": "computer",
+        "formatting": {
+          "label": "${path}",
+          "separator": "/",
+          "tildify": true,
+          "normalizeDriveLetter": true
+        }
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "computer.shell",
+          "title": "%terminalProfile%",
+          "icon": "terminal"
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "vscode-languageclient": "^11.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/microsoft/vscode.git"
+  }
+}

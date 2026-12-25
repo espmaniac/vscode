@@ -28,6 +28,7 @@ import { IAllowedExtensionsService, IExtensionGalleryService } from '../../platf
 import { ExtensionSignatureVerificationService, IExtensionSignatureVerificationService } from '../../platform/extensionManagement/node/extensionSignatureVerificationService.js';
 import { ExtensionManagementCLI } from '../../platform/extensionManagement/common/extensionManagementCLI.js';
 import { ExtensionManagementChannel } from '../../platform/extensionManagement/common/extensionManagementIpc.js';
+import { DefaultExtensionsInstaller } from '../../platform/extensionManagement/node/defaultExtensionsInstaller.js';
 import { ExtensionManagementService, INativeServerExtensionManagementService } from '../../platform/extensionManagement/node/extensionManagementService.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { FileService } from '../../platform/files/common/fileService.js';
@@ -426,7 +427,9 @@ export async function setupServerServices(connectionToken: ServerConnectionToken
 		socketServer.registerChannel('mcpManagement', new McpManagementChannel(mcpManagementService, (ctx: RemoteAgentConnectionContext) => getUriTransformer(ctx.remoteAuthority)));
 
 		// clean up extensions folder
-		remoteExtensionsScanner.whenExtensionsReady().then(() => extensionManagementService.cleanUp());
+		remoteExtensionsScanner.whenExtensionsReady()
+			.then(() => extensionManagementService.cleanUp())
+			.then(() => instantiationService.createInstance(DefaultExtensionsInstaller).install());
 
 		disposables.add(new ErrorTelemetry(accessor.get(ITelemetryService)));
 

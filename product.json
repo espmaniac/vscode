@@ -49,6 +49,11 @@
 	"linkProtectionTrustedDomains": [
 		"https://open-vsx.org"
 	],
+	"defaultExtensions": [
+		"llvm-vs-code-extensions.vscode-clangd",
+		"ms-python.python",
+		"dbaeumer.vscode-eslint"
+	],
 	"extensionEnabledApiProposals": {
 		"ms-python.python": ["contribEditorContentMenu", "quickPickSortByLabel", "testObserver", "quickPickItemTooltip", "terminalDataWriteEvent", "terminalExecuteCommandEvent", "codeActionAI", "notebookReplDocument", "notebookVariableProvider"],
 		"ms-python.debugpy": ["portsAttributes", "debugVisualization", "contribViewsWelcome"],
@@ -57,7 +62,7 @@
 	},
 	"extensionRecommendations": {
 		"llvm-vs-code-extensions.vscode-clangd": { "onFileOpen": [{ "languages": ["c", "cpp", "objective-c", "objective-cpp"], "important": true }] },
-		"ms-python.python": { "onFileOpen": [{ "languages": ["python"], "important": true }] },
+		"ms-python.python": { "onFileOpen": [{ "languages": ["python"], "important": true, "whenNotInstalled": ["vscode.python-language-features"] }] },
 		"detachhead.basedpyright": { "onFileOpen": [{ "languages": ["python"], "whenInstalled": ["ms-python.python"] }] },
 		"golang.Go": { "onFileOpen": [{ "languages": ["go"], "important": true }] },
 		"rust-lang.rust-analyzer": { "onFileOpen": [{ "languages": ["rust"], "important": true }] },

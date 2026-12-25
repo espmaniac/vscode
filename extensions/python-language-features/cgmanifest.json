@@ -1,0 +1,15 @@
+{
+	"registrations": [
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "browser-basedpyright",
+					"version": "1.40.2"
+				}
+			},
+			"license": "MIT"
+		}
+	],
+	"version": 1
+}

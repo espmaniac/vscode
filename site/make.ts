@@ -6,6 +6,7 @@
 // node site/make.ts: puts the static site together from the build of `pnpm run gulp vscode-web`
 // To publish it, tell with SITE_URL=https://... where. With SERVERS_URL=https://... the packed servers are at that address, and not beside the site
 
+import { execFileSync } from 'child_process';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { stripTypeScriptTypes } from 'module';
 import { basename, join } from 'path';
@@ -35,11 +36,18 @@ if (!existsSync(WEB_BUILD)) {
 
 rmSync(SITE, { recursive: true, force: true });
 cpSync(WEB_BUILD, SITE, { recursive: true });
-for (const file of ['index.html', 'site.css', 'connect.sh', 'connect.ps1']) {
+for (const file of ['index.html', 'site.css', 'connect.sh', 'connect.ps1', 'connect.py']) {
 	cpSync(join(import.meta.dirname, file), join(SITE, file));
 }
 for (const file of LICENSES) {
 	cpSync(file, join(SITE, basename(file)));
+}
+
+// What talks to `connect.py` is only there when the page is connected to it
+const computerExtension = join(import.meta.dirname, '../extensions/connected-computer');
+execFileSync(process.execPath, [join(computerExtension, 'esbuild.browser.mts')], { stdio: 'inherit' });
+for (const file of ['package.json', 'package.nls.json', 'dist/browser/extension.js']) {
+	cpSync(join(computerExtension, file), join(SITE, 'extensions/connected-computer', file));
 }
 
 // The scripts that connect a computer know the addresses, so that the user does not have to pass them
@@ -47,6 +55,7 @@ const site = readAddress('SITE_URL');
 if (site) {
 	replace('connect.sh', 'site="${1:-}"', `site="\${1:-${site}}"`);
 	replace('connect.ps1', '$Site = \'\'', `$Site = '${site}'`);
+	replace('connect.py', 'SITE = \'\'', `SITE = '${site}'`);
 }
 const servers = readAddress('SERVERS_URL');
 if (servers) {

@@ -5,6 +5,7 @@ packages:
   - .vscode/extensions/vscode-pr-pinger
   - extensions
   - extensions/configuration-editing
+  - extensions/connected-computer
   - extensions/copilot
   - extensions/copilot/chat-lib
   - extensions/css-language-features
@@ -35,6 +36,7 @@ packages:
   - extensions/npm
   - extensions/pdf-preview
   - extensions/php-language-features
+  - extensions/python-language-features
   - extensions/references-view
   - extensions/search-result
   - extensions/simple-browser

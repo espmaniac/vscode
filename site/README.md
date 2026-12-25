@@ -47,10 +47,20 @@ curl -fsSL https://name.github.io/editor/connect.sh | sh    # macOS and Linux
 irm https://name.github.io/editor/connect.ps1 | iex         # Windows, in PowerShell
 ```
 
-It downloads the server of the version that the site has to `~/.vscodesk`, once, starts it, and prints the link, the address and the key. There are servers for the systems that `node site/pack.ts` ran on: the scripts know Windows, macOS and Linux, each on x64 and ARM64. From the repository, `node site/start.ts https://name.github.io/editor/` does the same without a download.
+Or, with nothing but Python 3.8:
+
+```sh
+curl -fsSL https://name.github.io/editor/connect.py | python3 -    # macOS and Linux
+irm https://name.github.io/editor/connect.py | python -            # Windows, in PowerShell
+```
+
+`connect.py` is a server of its own, of one file. It gives the editor the files, the search, the terminals and clangd of the computer, which the extension `connected-computer` uses. The editor and its extensions run in the browser then, so that there is neither git nor debugging.
+
+`connect.sh` and `connect.ps1` have all of it. They download the server of the version that the site has to `~/.vscodesk`, once, start it, and print the link, the address and the key. There are servers for the systems that `node site/pack.ts` ran on: the scripts know Windows, macOS and Linux, each on x64 and ARM64. From the repository, `node site/start.ts https://name.github.io/editor/` does the same without a download.
 
 - Site and server have to be of the same commit. The page tells if they are not.
 - Browsers let a page that is served over https reach the computer it is open on without https, and ask the user first. Any other computer needs an https address, such as one of a tunnel.
 - The server takes connections only from the site it is started for (`--connect-from`), and only with the key. **Whoever can change the site can get at the computers that connect to it**: protect it accordingly.
-- `site/worker.ts` keeps the files of the editor in the browser until the site has another version. The files that TypeScript, HTML, CSS and JSON need for suggestions load in the background, so that they work without a computer. Other languages need an extension, which Open VSX has, and most of these a computer.
+- `site/worker.ts` keeps the files of the editor in the browser until the site has another version.
+- TypeScript, JavaScript, HTML, CSS, JSON and Python have suggestions without a computer, from programs that run in the browser. What the others need loads when a file of the language is opened, and most of it runs on a connected computer. The server installs the `defaultExtensions` of `product.json` from Open VSX at its first start, in the background: clangd, Python and ESLint.
 - Webviews, such as the Markdown preview, load from the address in `product.json`.

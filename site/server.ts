@@ -33,13 +33,13 @@ function createKey(): string {
 	return symbols.match(/.{4}/g)!.join('-');
 }
 
-export async function startServer(site: string, port: number, data = join(DATA, 'server')): Promise<IRunningServer> {
+export async function startServer(site: string, port: number, data = join(DATA, 'server'), options: readonly string[] = []): Promise<IRunningServer> {
 	mkdirSync(data, { recursive: true });
 	const key = createKey();
 	const keyFile = join(data, `key-${port}`); // not an argument, which other users of the computer could read
 	writeFileSync(keyFile, key, { mode: 0o600 });
 	const isWindows = process.platform === 'win32';
-	const server = spawn(join(SERVER, isWindows ? 'node.exe' : 'node'), [join(SERVER, 'out/server-main.js'), '--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', keyFile, '--accept-server-license-terms', '--server-data-dir', data], {
+	const server = spawn(join(SERVER, isWindows ? 'node.exe' : 'node'), [join(SERVER, 'out/server-main.js'), '--host', '127.0.0.1', '--port', String(port), '--connect-from', site, '--connection-token-file', keyFile, '--accept-server-license-terms', '--server-data-dir', data, ...options], {
 		detached: !isWindows, // a group of processes, which are stopped together
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
