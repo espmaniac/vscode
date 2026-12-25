@@ -368,6 +368,11 @@ const excludedExtensions = [
 	'ms-vscode.node-debug2',
 ];
 
+/** Built-in extensions that only run in a browser, and are left out elsewhere. */
+const webOnlyExtensions = [
+	'python-language-features',
+];
+
 const marketplaceWebExtensionsExclude = new Set([
 	'ms-vscode.node-debug',
 	'ms-vscode.node-debug2',
@@ -466,7 +471,7 @@ function doPackageLocalExtensionsStream(forWeb: boolean, native: boolean): Strea
 			.filter(({ name }) => native ? nativeExtensionsSet.has(name) : !nativeExtensionsSet.has(name))
 			.filter(({ name }) => excludedExtensions.indexOf(name) === -1)
 			.filter(({ name }) => builtInExtensions.every(b => b.name !== name))
-			.filter(({ manifestPath }) => (forWeb ? isWebExtension(require(manifestPath)) : true))
+			.filter(({ name, manifestPath }) => (forWeb ? isWebExtension(require(manifestPath)) : !webOnlyExtensions.includes(name)))
 	);
 
 	const localExtensionsStream = minifyExtensionResources(

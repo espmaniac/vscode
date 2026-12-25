@@ -28,7 +28,7 @@ writeFileSync(join(data, 'folder/hello.txt'), 'hello\n');
 const [key, cert] = [join(data, 'key.pem'), join(data, 'cert.pem')];
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', `/CN=${HOST}`], { stdio: 'ignore' });
 await serveSite(SITE_PORT, { key: readFileSync(key), cert: readFileSync(cert) });
-const { link, address, key: token, stop } = await startServer(site, SERVER_PORT, join(data, 'server'));
+const { link, address, key: token, stop } = await startServer(site, SERVER_PORT, join(data, 'server'), ['--enable-smoke-test-driver']);
 process.on('exit', stop);
 process.on('SIGINT', () => process.exit(130));
 
@@ -71,6 +71,27 @@ async function runCommand(page: Page, name: string): Promise<void> {
 	await page.waitForTimeout(1500);
 }
 
+async function openNewFile(page: Page, language: string): Promise<void> {
+	await runCommand(page, 'Create: New File');
+	await page.keyboard.type('Text File');
+	await page.waitForTimeout(1000);
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(1500);
+	await runCommand(page, 'Change Language Mode');
+	await page.keyboard.type(language);
+	await page.waitForTimeout(1000);
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(5000);
+}
+
+/** Whether the editor offers `suggestion` after `code` is typed. */
+async function suggests(page: Page, code: string, suggestion: string): Promise<boolean> {
+	await page.keyboard.type(code);
+	const row = page.locator('.suggest-widget.visible .monaco-list-row', { hasText: suggestion }).first();
+	await row.waitFor({ timeout: 60000 }).catch(() => { /* there is none */ });
+	return await row.count() === 1;
+}
+
 /** Waits until the page is connected, or tells why it is not. */
 async function waitForAnswer(page: Page): Promise<void> {
 	for (let i = 0; i < 60; i++) {
@@ -107,16 +128,15 @@ try {
 	await page.context().close();
 
 	page = await open(site);
-	await runCommand(page, 'New Untitled Text File');
-	await runCommand(page, 'Change Language Mode');
-	await page.keyboard.type('TypeScript');
-	await page.waitForTimeout(1000);
-	await page.keyboard.press('Enter');
-	await page.waitForTimeout(5000);
-	await page.keyboard.type('const someone = { firstName: "a" };\nsomeone.');
-	const suggestion = page.locator('.suggest-widget.visible .monaco-list-row', { hasText: 'firstName' });
-	await suggestion.waitFor({ timeout: 60000 }).catch(() => { /* fails below */ });
-	ok('TypeScript has suggestions without a computer', await suggestion.count() === 1);
+	await openNewFile(page, 'TypeScript');
+	ok('TypeScript has suggestions without a computer', await suggests(page, 'const someone = { firstName: "a" };\nsomeone.', 'firstName'));
+	await openNewFile(page, 'Python');
+	ok('and Python', await suggests(page, 'import os\nos.', 'chdir'));
+	await page.keyboard.press('Escape');
+	await page.keyboard.type('getcwd()\nunknown_name\n');
+	const mark = page.locator('.squiggly-warning').first();
+	await mark.waitFor({ timeout: 30000, state: 'attached' }).catch(() => { /* fails below */ });
+	ok('which marks mistakes', await mark.count() === 1);
 
 	const again = await page.context().newPage();
 	const loaded: string[] = [];
@@ -154,10 +174,13 @@ try {
 
 	await page.keyboard.press('Control+`');
 	await page.waitForTimeout(9000);
-	await page.keyboard.type('echo from-$((40+2)) > made.txt');
-	await page.keyboard.press('Enter');
-	await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).waitFor({ timeout: 30000 }).catch(() => { /* fails below */ });
 	const made = join(data, 'folder/made.txt');
+	for (let i = 0; i < 4 && !existsSync(made); i++) { // the shell of a slow computer may not be there yet
+		await page.keyboard.type('echo from-$((40+2)) > made.txt');
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(8000);
+	}
+	await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).waitFor({ timeout: 10000 }).catch(() => { /* fails below */ });
 	const text = existsSync(made) ? readFileSync(made, 'latin1').replace(/[^\x21-\x7e]/g, '') : 'nothing'; // PowerShell writes UTF-16
 	ok('its terminal runs on the computer', text === 'from-42' && await page.locator('.explorer-folders-view .monaco-list-row', { hasText: 'made.txt' }).count() === 1, text);
 	await page.context().close();

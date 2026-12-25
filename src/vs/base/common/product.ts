@@ -202,6 +202,8 @@ export interface IProductConfiguration {
 	readonly extensionPublisherOrgs?: readonly string[];
 	readonly trustedExtensionPublishers?: readonly string[];
 
+	/** Extensions that are installed from the gallery at the first start. */
+	readonly defaultExtensions?: readonly string[];
 	readonly extensionRecommendations?: IStringDictionary<IExtensionRecommendations>;
 	readonly connectorRecommendations?: IStringDictionary<{
 		readonly name: string;

@@ -52,5 +52,6 @@ It downloads the server of the version that the site has to `~/.vscodesk`, once,
 - Site and server have to be of the same commit. The page tells if they are not.
 - Browsers let a page that is served over https reach the computer it is open on without https, and ask the user first. Any other computer needs an https address, such as one of a tunnel.
 - The server takes connections only from the site it is started for (`--connect-from`), and only with the key. **Whoever can change the site can get at the computers that connect to it**: protect it accordingly.
-- `site/worker.ts` keeps the files of the editor in the browser until the site has another version. The files that TypeScript, HTML, CSS and JSON need for suggestions load in the background, so that they work without a computer. Other languages need an extension, which Open VSX has, and most of these a computer.
+- `site/worker.ts` keeps the files of the editor in the browser until the site has another version.
+- TypeScript, JavaScript, HTML, CSS, JSON and Python have suggestions without a computer, from programs that run in the browser. What the others need loads when a file of the language is opened, and most of it runs on a connected computer. The server installs the `defaultExtensions` of `product.json` from Open VSX at its first start, in the background: clangd, Python and ESLint.
 - Webviews, such as the Markdown preview, load from the address in `product.json`.

@@ -72,6 +72,7 @@ const compilations = [
 	'extensions/npm/tsconfig.json',
 	'extensions/pdf-preview/tsconfig.json',
 	'extensions/php-language-features/tsconfig.json',
+	'extensions/python-language-features/tsconfig.json',
 	'extensions/references-view/tsconfig.json',
 	'extensions/search-result/tsconfig.json',
 	'extensions/simple-browser/tsconfig.json',
